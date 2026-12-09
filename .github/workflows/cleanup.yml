@@ -1,0 +1,46 @@
+name: Daily Database Cleanup
+
+# End-of-day cleanup (Ahmed's order, 9 Dec 2026 ~22:30 EET): delete every
+# job that is not Ahmed's work from the Supabase database itself, so the
+# DB stays clean day by day instead of piling up irrelevant rows
+# (lawyers, logos, marketers, teachers, ...).
+#
+# SAFETY: src/scripts/cleanup.ts deletes ONLY rows where
+# ai_is_relevant = false. Relevant rows (true) and unanalyzed rows
+# (NULL) are never touched — SQL `= false` does not match NULL.
+# No Telegram alerts are sent. The run log shows total/irrelevant
+# counts before and after, plus the exact number of rows deleted.
+#
+# Schedule: 21:30 UTC = 23:30 EET daily (winter; 00:30 EEST in summer).
+# Also dispatchable by hand from the Actions tab.
+
+on:
+  schedule:
+    - cron: '30 21 * * *'
+  workflow_dispatch:
+
+jobs:
+  cleanup:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build TypeScript
+        run: npx tsc
+
+      - name: Delete irrelevant rows
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node dist/scripts/cleanup.js
