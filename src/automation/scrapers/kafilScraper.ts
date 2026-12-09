@@ -1,4 +1,4 @@
-import { supabase } from '../../config/db';
+import { insertNewJobsOnly } from './persistJobs';
 import { ensureSession } from '../sessionManager';
 import { createStealthBrowser, humanDelay } from '../browserConfig';
 import { notifyTelegram } from '../../telegram/notifier';
@@ -64,17 +64,17 @@ export async function scrapeKafil(): Promise<KafilProject[]> {
       });
     }
     if (projects.length > 0) {
-      const { error } = await supabase.from('scraped_jobs').upsert(
+      // insertNewJobsOnly: never reset already-seen jobs to 'new' (that
+      // re-analyzed + re-alerted them every cycle — project 1298006, 9 Dec 2026).
+      await insertNewJobsOnly(
         projects.map(p => ({
           platform: 'kafil', external_id: p.external_id, title: p.title,
           description: p.description, budget: p.budget, budget_currency: p.budget_currency,
           skills: [], category: 'Freelance', url: p.url, posted_at: p.posted_at,
           client_name: p.client_name, client_country: '', raw_data: p, status: 'new',
         })),
-        { onConflict: 'external_id' }
+        'kafil'
       );
-      if (error) console.error('Failed to persist Kafil projects:', error.message);
-      else console.log(`Persisted ${projects.length} Kafil projects`);
     }
     return projects;
   } finally {

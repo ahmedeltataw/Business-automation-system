@@ -1,4 +1,4 @@
-import { supabase } from '../../config/db';
+import { insertNewJobsOnly } from './persistJobs';
 import { ensureSession } from '../sessionManager';
 import { createStealthBrowser, humanDelay } from '../browserConfig';
 import { notifyTelegram } from '../../telegram/notifier';
@@ -173,7 +173,9 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
     }
 
     if (requests.length > 0) {
-      const { error } = await supabase.from('scraped_jobs').upsert(
+      // insertNewJobsOnly: never reset already-seen jobs to 'new' (that
+      // re-analyzed + re-alerted them every cycle — project 1298006, 9 Dec 2026).
+      await insertNewJobsOnly(
         requests.map((r) => ({
           platform: 'khamsat',
           external_id: r.external_id,
@@ -192,14 +194,8 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
           raw_data: r,
           status: r.status,
         })),
-        { onConflict: 'external_id' }
+        'khamsat'
       );
-
-      if (error) {
-        console.error('Failed to persist Khamsat requests:', error.message);
-      } else {
-        console.log(`Persisted ${requests.length} Khamsat requests`);
-      }
     }
 
     return requests;

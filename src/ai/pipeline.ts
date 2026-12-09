@@ -38,19 +38,11 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
   let highScore = 0;
 
   for (const job of jobs) {
-    // Deduplication check: verify this job hasn't been processed via external_id
-    const { data: existingJob } = await supabase
-      .from('scraped_jobs')
-      .select('id')
-      .eq('external_id', job.external_id)
-      .neq('id', job.id)
-      .maybeSingle();
-
-    if (existingJob) {
-      console.log(`  [${job.platform}] Skipping already processed job: ${job.external_id}`);
-      continue;
-    }
-
+    // NOTE: no per-job dedup query here — external_id has a unique
+    // constraint (the scrapers upsert onConflict external_id), so a second
+    // row with the same external_id cannot exist; and insertNewJobsOnly
+    // never resets an analyzed job to 'new', so status='new' alone means
+    // "never analyzed". A re-check here would be dead code.
     const description = (job.description || '')
       .replace(/<[^>]+>/g, '')
       .replace(/\s+/g, ' ')

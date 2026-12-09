@@ -1,4 +1,4 @@
-import { supabase } from '../../config/db';
+import { insertNewJobsOnly } from './persistJobs';
 import { ensureSession } from '../sessionManager';
 import { createStealthBrowser, humanDelay } from '../browserConfig';
 import { notifyTelegram } from '../../telegram/notifier';
@@ -131,7 +131,9 @@ export async function scrapeMostaql(): Promise<MostaqlProject[]> {
     }
 
     if (projects.length > 0) {
-      const { error } = await supabase.from('scraped_jobs').upsert(
+      // insertNewJobsOnly: never reset already-seen jobs to 'new' (that
+      // re-analyzed + re-alerted them every cycle — project 1298006, 9 Dec 2026).
+      await insertNewJobsOnly(
         projects.map((p) => ({
           platform: 'mostaql',
           external_id: p.external_id,
@@ -151,14 +153,8 @@ export async function scrapeMostaql(): Promise<MostaqlProject[]> {
           raw_data: p,
           status: 'new',
         })),
-        { onConflict: 'external_id' }
+        'mostaql'
       );
-
-      if (error) {
-        console.error('Failed to persist Mostaql projects:', error.message);
-      } else {
-        console.log(`Persisted ${projects.length} Mostaql projects`);
-      }
     }
 
     return projects;
