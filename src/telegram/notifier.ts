@@ -12,8 +12,7 @@ export async function notifyTelegram(
   
   if (jobId) {
     keyboard.row()
-      .text('📁 أرشفة', `archive_job:${jobId}`)
-      .text('🔄 إعادة صياغة', `regenerate_proposal:${jobId}`);
+      .text('📁 أرشفة', `archive_job:${jobId}`);
     
     if (url) {
       keyboard.row().url('🟢 فتح الرابط مباشرة', url);

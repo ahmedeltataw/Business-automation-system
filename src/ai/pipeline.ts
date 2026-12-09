@@ -98,27 +98,8 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
 
       if (result.score >= agentConfig.scoring.highScoreThreshold) {
         highScore++;
-        
-        const proposal = result.tailoredArabicProposal || null;
 
-        await sendHighScoreAlert(job, result, proposal);
-
-        if (proposal) {
-          const { error: propErr } = await supabase
-            .from('scraped_jobs')
-            .update({
-              ai_proposal_text: proposal,
-              ai_proposal_generated_at: new Date().toISOString(),
-              updated_at: new Date().toISOString(),
-            })
-            .eq('id', job.id);
-
-          if (propErr) {
-            console.error(`[${job.platform}] Proposal persist failed: ${propErr.message}`);
-          } else {
-            console.log(`  📝 Proposal generated for job #${job.id}`);
-          }
-        }
+        await sendHighScoreAlert(job, result);
       }
       
       // Sequential throttle: wait 3s before next job to avoid burst rate limiting
@@ -139,8 +120,7 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
 
 async function sendHighScoreAlert(
   job: { id: string; title: string; description: string; platform: string; budget?: string; url?: string; external_id?: string; proposals_count?: number; client_hiring_rate?: string; execution_time?: string; client_notes?: string },
-  analysis: { score: number; project_type: string; tech_stack: string[]; client_pain_points: string[]; budget_suitability: string; estimated_effort: string; summary_ar: string; recommended_sales_angle: string; tailoredArabicProposal?: string; lead_score_warning?: string },
-  proposal?: string | null
+  analysis: { score: number; project_type: string; tech_stack: string[]; client_pain_points: string[]; budget_suitability: string; estimated_effort: string; summary_ar: string; recommended_sales_angle: string; lead_score_warning?: string }
 ) {
   const platformIcon = PLATFORM_ICONS[job.platform] || job.platform;
   const techStack = analysis.tech_stack.length > 0
@@ -184,11 +164,7 @@ async function sendHighScoreAlert(
     lines.push(`*النهج المقترح:* ${analysis.recommended_sales_angle}`);
   }
 
-  if (proposal) {
-    lines.push(``, `📝 *مسودة العرض المقترح:*`, `\`\`\`${proposal}\`\`\``);
-  } else {
-    lines.push(``, `*✍️ عرض السعر:* لم يتم إنشاؤه (لم يصل للحد الأدنى)`);
-  }
+  lines.push(``, `📌 *العرض النهائي:* يجهزه إنستنكت بعد تحليل ناصر`);
 
   if (job.client_notes) {
     lines.push(``, `📌 *ملاحظات العميل:* ${job.client_notes.slice(0, 200)}`);

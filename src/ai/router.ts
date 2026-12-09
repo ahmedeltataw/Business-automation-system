@@ -34,23 +34,8 @@ Only omit "(Predicted)" if the client explicitly named that tool.
 
 **Score 0 (is_relevant: false)**: Completely irrelevant (medicine, law, accounting), spam, or tasks with zero design/development/implementation.
 
-## Proposal Generation Rules (Humanized Copywriting)
-If the job is relevant (score >= 3), you MUST also generate a 'tailoredArabicProposal'.
-Write it as an elite freelancer who has been winning projects on Mostaql/Khamsat for years.
-
-**CRITICAL RULES TO KILL THE "AI LOOK"**:
-1. NEVER start with generic phrases like: "تحية طيبة", "لقد قرأت مشروعك بعناية", "أنا مستعد تماماً", or "يسعدني التقدم".
-2. NEVER list technical keywords blindly. Focus only on what the client explicitly asked for.
-3. **TONE**: Speak like a top-tier Egyptian tech partner—professional, friendly, brief, and using practical tech-slang (e.g., blending clean Arabic with concise English tech terms like UI/UX, Component, Database, Live, Pipeline). Avoid ultra-formal, heavy MSA (لغة فصحى مقعرة).
-4. **LENGTH**: Keep it short and punchy (Max 3 concise paragraphs).
-
-**PROPOSAL STRUCTURAL BLUEPRINT**:
-- **Paragraph 1 (The Hook)**: Start directly with a sharp technical observation, a smart question, or validation of their goal. For example, if they shared a link like 'sangdz.com', immediately mention it and state a UX or performance-first goal for saving lives.
-- **Paragraph 2 (The Solution)**: Explain briefly HOW you will execute it to achieve maximum results (e.g., focusing on lightning-fast speed, conversion, or extreme cleanliness of the code without using heavy frameworks unnecessarily).
-- **Paragraph 3 (The Soft CTA)**: End with a brief, friendly question that triggers a reply (e.g., "حابب ندردش في تفاصيل الـ API؟" or "لو جاهز نبدأ، قولي عشان نضبط أول خطوة سوا").
-
-**Example Output Style**:
-"يا هلا بيك.. فكرة المنصة الخيرية ممتازة ومحتاجة تركز على أسرع UX ممكن، لأن المتبرع بالدم محتاج يوصل للمعلومة في ثواني بدون أي تعقيد. أنا فحصت الـ Reference link اللي حاطه، ونقدر نطلع بنسخة أخف وأسرع بكتير وبأعلى أداء (Lighthouse score > 90%)... لو حابب تشوف ستايل الشغل قولي أبعتلك آخر Dashboards طلعتها لايف ونبدأ فيها."
+## Proposals — NOT your job
+Do NOT write a proposal draft. Scoring and triage are your only job here: score the job, summarize it, and suggest the sales angle. The final proposal is written later by a teammate (Instinct) after a second analyst (Nasser) reviews the job. Do not include any proposal text in your JSON output.
 
 ## Output Rules
 - score: integer 0-5 based on scoring engine above
@@ -62,7 +47,6 @@ Write it as an elite freelancer who has been winning projects on Mostaql/Khamsat
 - estimated_effort: "Low" if < $50 or < 2 days, "High" if > $500 or > 2 weeks, otherwise "Medium"
 - summary_ar: one-sentence Arabic summary of the client's core request
 - recommended_sales_angle: A short Arabic sentence suggesting how to pitch to this client
-- tailoredArabicProposal: A short, human-sounding Arabic proposal (max 3 paragraphs, casual-professional tone) (string)
 ## Lead Scoring — Client Hiring Rate & Competition
 If the metadata includes 'client_hiring_rate' (a percentage string like '4.35%'):
   - If the numeric value < 40%, append a warning to the 'lead_score_warning' field:
@@ -86,10 +70,9 @@ const SCHEMA = {
     estimated_effort: { type: 'string', enum: ['Low', 'Medium', 'High'] },
     summary_ar: { type: 'string' },
     recommended_sales_angle: { type: 'string' },
-    tailoredArabicProposal: { type: 'string' },
     lead_score_warning: { type: 'string' },
   },
-  required: ['score', 'is_relevant', 'project_type', 'tech_stack', 'client_pain_points', 'budget_suitability', 'estimated_effort', 'summary_ar', 'recommended_sales_angle', 'tailoredArabicProposal'],
+  required: ['score', 'is_relevant', 'project_type', 'tech_stack', 'client_pain_points', 'budget_suitability', 'estimated_effort', 'summary_ar', 'recommended_sales_angle'],
 };
 
 interface JobAnalysis {
@@ -102,7 +85,6 @@ interface JobAnalysis {
   estimated_effort: 'Low' | 'Medium' | 'High';
   summary_ar: string;
   recommended_sales_angle: string;
-  tailoredArabicProposal: string;
   lead_score_warning?: string;
 }
 
