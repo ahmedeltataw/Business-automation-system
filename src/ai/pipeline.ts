@@ -51,6 +51,13 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
     const title = (job.title || '').trim().slice(0, 150);
     const displayTitle = title.slice(0, 80);
 
+    if (!description) {
+      // Thin-description job: the router scores from the title, never
+      // auto-0 (owner rule, 9 Dec 2026) — log it so title-only scorings
+      // stay visible in the run log.
+      console.log(`  [${job.platform}] No description — scoring from title only | ${displayTitle}`);
+    }
+
     try {
       const metadata: JobMetadata = {
         platform: job.platform,

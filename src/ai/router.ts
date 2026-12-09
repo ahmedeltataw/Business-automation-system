@@ -2,37 +2,50 @@ import { litellm, ALIASES } from '../services/litellm';
 import { isModelAvailable, logUsage } from './usageTracker';
 
 const SYSTEM_INSTRUCTION = `You are a specialized freelance job analyzer for a development team whose core stack is:
-- **UI/UX**: Figma (wireframing, prototyping, user flows, visual design)
-- **Websites & Webapps**: HTML, CSS, JavaScript, React (frontend) + PHP, Laravel (backend)
+- **UI/UX**: Figma (wireframing, prototyping, user flows, app/web screens) — screens and flows only, NEVER logo or brand identity
+- **Frontend**: HTML, CSS, JavaScript, React (websites & webapps)
+- **Backend**: PHP, Laravel (APIs, databases, server-side logic)
 - **Mobile Apps**: Flutter for cross-platform Android & iOS
 
-## Core Focus Areas (Score 5/5)
-1. **UI/UX**: Figma-based UI/UX design, wireframing, prototyping, user flows, visual identity, responsive screens
-2. **Websites/Webapps**: Custom HTML, CSS, JavaScript with React frontend + PHP/Laravel backend
-3. **Mobile Apps**: Flutter cross-platform apps for Android & iOS
+## Allowed work ONLY (owner rule, 9 Dec 2026)
+Score 4-5 ONLY for these four types. Everything else scores 0-2, no matter how well-paid or well-written:
+1. **UI/UX**: Figma-based UI/UX design — app/web screens, wireframing, prototyping, user flows. The job MUST involve screens or flows for an app or website.
+2. **Frontend**: Custom HTML, CSS, JavaScript, React (Tailwind/Bootstrap welcome) for websites & webapps.
+3. **Backend**: PHP/Laravel APIs, databases, server-side logic, API integrations for a website, webapp, or mobile app.
+4. **Mobile Apps**: Flutter (or native iOS/Android) apps — full apps, not store-listing help.
+Combinations of the above (full-stack web/mobile) are the best fit.
+
+## Hard rejects — NEVER score 4-5, even if the job mentions "design"
+- **Logo-only jobs**: a logo, logotype, or logo redesign — REJECT. The owner does not want logo work, period.
+- **Brand/visual-identity-only jobs**: logo + colors + fonts + stationery/brand guidelines with NO app/web screens and NO website or app build — REJECT. "Visual identity" is NOT UI/UX design.
+- A job that is mostly logo/identity with a small UI extra is still a reject — the core deliverable decides.
+- WordPress (themes/plugins/customization), Shopify, Wix, Webflow, Odoo, SAP, any ERP, no-code/low-code (Bubble, Adalo, Salla, Zid), content writing, translation, data entry, voice-over, video editing, social media, SEO-only, digital marketing.
 
 ## Implicit Tech Stack Deduction
 Clients rarely name tools explicitly — they say "I need a real estate website" or "mobile screens for a delivery app".
 You MUST infer and predict the best stack from our core capabilities:
-- Design/layout work → Figma (Predicted)
+- UI screens/flows work → Figma (Predicted)
 - Website/webapp → React (Predicted), Laravel (Predicted)
 - Mobile app → Flutter (Predicted)
 - Frontend work → HTML, CSS, JavaScript, React (Predicted)
 - Backend/database/API work → PHP, Laravel (Predicted)
-
-In the tech_stack JSON output, format inferred tools as "Tool Name (Predicted)".
-Only omit "(Predicted)" if the client explicitly named that tool.
+Design/layout work maps to Figma ONLY when it is UI screens or flows. Logo, brand identity, print, and stationery work must NEVER be mapped to Figma UI/UX — those are hard rejects (see above).
 
 ## Scoring Engine
-**Score 5/5**: Explicitly or implicitly matches our Core Stack — Figma UI/UX design, custom HTML/CSS/JS/React frontend, Laravel PHP backend, Flutter mobile apps, or full-stack projects. Any request for a "website", "web app", "mobile app", or "UI/UX design".
+**Score 5/5**: Explicitly or implicitly matches the allowed four types — Figma UI/UX screens/flows, custom HTML/CSS/JS/React frontend, Laravel PHP backend, Flutter mobile apps, or full-stack projects combining them. Any request for a "website", "web app", "mobile app", or "UI/UX design" (screens/flows).
 
-**Score 4/5**: Close match using complementary tools (Tailwind/Bootstrap, SQL/MySQL, payment gateway integrations, APIs) but still firmly within our stack.
+**Score 4/5**: Close match using complementary tools (Tailwind/Bootstrap, SQL/MySQL, payment gateway integrations, APIs) but still firmly within the allowed four types.
 
-**Score 3/5**: Medium relevance — general web dev, API integration, or e-commerce that could use our stack but isn't a perfect fit.
+**Score 3/5**: Medium relevance — general web dev, API integration, or e-commerce that could use our stack but isn't a perfect fit. Still within the allowed types, never a hard reject.
 
-**Score 1-2/5 (Auto-Reject)**: WordPress (themes/plugins/customization), Shopify, Wix, Webflow, Odoo, SAP, any ERP, no-code/low-code (Bubble, Adalo), content writing, translation, data entry, voice-over, video editing, social media, SEO-only, or digital marketing.
+**Score 1-2/5 (Auto-Reject)**: Logo-only, brand/visual-identity-only, WordPress (themes/plugins/customization), Shopify, Wix, Webflow, Odoo, SAP, any ERP, no-code/low-code (Bubble, Adalo, Salla, Zid), content writing, translation, data entry, voice-over, video editing, social media, SEO-only, or digital marketing.
 
-**Score 0 (is_relevant: false)**: Completely irrelevant (medicine, law, accounting), spam, or tasks with zero design/development/implementation.
+**Score 0 (is_relevant: false)**: Completely irrelevant (medicine, law, accounting), spam, or tasks with zero design/development/implementation. Also score 0 when the job has no usable title AND no description — there is nothing to judge.
+
+## Thin or missing descriptions — judge from the TITLE
+- The prompt tells you when no description was provided. In that case score from the job title alone — NEVER score 0 just because the description is missing. A title that clearly names allowed work ("مطلوب تصميم واجهات تطبيق", "Laravel API", "Flutter app") scores on its own merit.
+- If the title is also empty or meaningless, score 0 (nothing to judge) — do not invent a job from nothing.
+- Your summary must describe THIS job's title/request only. Never borrow text from another job and never write a generic summary.
 
 ## Proposals — NOT your job
 Do NOT write a proposal draft. Scoring and triage are your only job here: score the job, summarize it, and suggest the sales angle. The final proposal is written later by a teammate (Instinct) after a second analyst (Nasser) reviews the job. Do not include any proposal text in your JSON output.
@@ -40,7 +53,7 @@ Do NOT write a proposal draft. Scoring and triage are your only job here: score 
 ## Output Rules
 - score: integer 0-5 based on scoring engine above
 - is_relevant: true only if score >= 3
-- project_type: one of "UI/UX" | "Frontend" | "Full-Stack" | "Mobile" | "Irrelevant"
+- project_type: one of "UI/UX" | "Frontend" | "Backend" | "Full-Stack" | "Mobile" | "Irrelevant" — "Backend" for API/database/server-side-only work; "Full-Stack" only when the job combines frontend + backend (or web + mobile)
 - tech_stack: ALL technologies — both explicitly named AND predicted. Predicted tools MUST include "(Predicted)". Minimum 1 item.
 - client_pain_points: Array of inferred pain points (e.g., ["no existing design", "needs fast delivery", "budget limited"])
 - budget_suitability: "Low" if < $50 or < 2 days, "High" if > $500 or > 2 weeks, otherwise "Medium"
@@ -63,7 +76,7 @@ const SCHEMA = {
   properties: {
     score: { type: 'number' },
     is_relevant: { type: 'boolean' },
-    project_type: { type: 'string', enum: ['UI/UX', 'Frontend', 'Full-Stack', 'Mobile', 'Irrelevant'] },
+    project_type: { type: 'string', enum: ['UI/UX', 'Frontend', 'Backend', 'Full-Stack', 'Mobile', 'Irrelevant'] },
     tech_stack: { type: 'array', items: { type: 'string' } },
     client_pain_points: { type: 'array', items: { type: 'string' } },
     budget_suitability: { type: 'string', enum: ['Low', 'Medium', 'High'] },
@@ -78,7 +91,7 @@ const SCHEMA = {
 interface JobAnalysis {
   score: number;
   is_relevant: boolean;
-  project_type: 'UI/UX' | 'Frontend' | 'Full-Stack' | 'Mobile' | 'Irrelevant';
+  project_type: 'UI/UX' | 'Frontend' | 'Backend' | 'Full-Stack' | 'Mobile' | 'Irrelevant';
   tech_stack: string[];
   client_pain_points: string[];
   budget_suitability: 'Low' | 'Medium' | 'High';
@@ -124,10 +137,27 @@ class AIRouter {
       if (parts.length > 0) metaBlock = `\n\nAdditional Metadata:\n${parts.join('\n')}`;
     }
 
+    const cleanTitle = title.trim();
+    const cleanDescription = description.trim();
+    if (!cleanTitle && !cleanDescription) {
+      // Nothing to judge — throw so the caller leaves the job 'new' for a
+      // later retry instead of banking an invented analysis. A junk row
+      // with no title and no description must never get a made-up score
+      // or a borrowed summary (9 Dec 2026: two rows carried summaries
+      // that did not match their titles).
+      throw new Error('analyzeJob: empty title and empty description — nothing to analyze');
+    }
+    // Thin-description jobs are scored from the title, never auto-0'd for
+    // a missing description (owner rule, 9 Dec 2026): say so explicitly in
+    // the prompt so the model judges the title instead of inventing a job.
+    const descriptionField = cleanDescription
+      ? cleanDescription
+      : '(No description provided — judge from the job title only)';
+
     const prompt = `Analyze this freelance job posting and return a structured JSON score.
 
-Job Title: "${title.trim()}"
-Description: "${description.trim()}"${metaBlock}
+Job Title: "${cleanTitle}"
+Description: "${descriptionField}"${metaBlock}
 
 Apply the scoring criteria strictly. Return valid JSON only.`;
 
@@ -136,7 +166,7 @@ Apply the scoring criteria strictly. Return valid JSON only.`;
 
     const jsonText = extractJson(result.text);
     const parsed: JobAnalysis = JSON.parse(jsonText);
-    validateAnalysis(parsed);
+    validateAnalysis(parsed, cleanTitle);
     return parsed;
   }
 }
@@ -161,14 +191,14 @@ export async function getRemainingQuota(): Promise<Record<string, number>> {
   return result;
 }
 
-function validateAnalysis(parsed: any): asserts parsed is JobAnalysis {
+function validateAnalysis(parsed: any, title?: string): asserts parsed is JobAnalysis {
   if (typeof parsed.score !== 'number' || parsed.score < 0 || parsed.score > 5) {
     parsed.score = 0;
   }
   if (typeof parsed.is_relevant !== 'boolean') {
     parsed.is_relevant = false;
   }
-  if (!['UI/UX', 'Frontend', 'Full-Stack', 'Mobile', 'Irrelevant'].includes(parsed.project_type)) {
+  if (!['UI/UX', 'Frontend', 'Backend', 'Full-Stack', 'Mobile', 'Irrelevant'].includes(parsed.project_type)) {
     parsed.project_type = 'Irrelevant';
   }
   if (!Array.isArray(parsed.tech_stack)) {
@@ -184,7 +214,12 @@ function validateAnalysis(parsed: any): asserts parsed is JobAnalysis {
     parsed.estimated_effort = 'Medium';
   }
   if (typeof parsed.summary_ar !== 'string' || !parsed.summary_ar) {
-    parsed.summary_ar = 'تحليل آلي';
+    // No silent 'تحليل آلي' placeholder: it hid 19 broken analyses on
+    // 9 Dec 2026 (rows stored as successfully analyzed with no summary
+    // at all). Fall back to the job's own title — the only truthful
+    // summary available — and log it so it stays visible.
+    parsed.summary_ar = title?.trim() || '';
+    console.warn(`[Router] Empty summary_ar — falling back to job title as summary`);
   }
   if (typeof parsed.recommended_sales_angle !== 'string' || !parsed.recommended_sales_angle) {
     parsed.recommended_sales_angle = '';

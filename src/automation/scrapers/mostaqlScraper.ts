@@ -82,12 +82,23 @@ export async function scrapeMostaql(): Promise<MostaqlProject[]> {
         ? (raw.url.startsWith('http') ? raw.url : `${agentConfig.scrapers.platforms.mostaql.baseUrl}${raw.url}`)
         : '';
 
+      // Junk-row guard (9 Dec 2026): a listing row with no project link
+      // is not a project at all, and a row with neither title nor
+      // description gives the analyzer nothing to judge — the router
+      // throws on those, and without the guard the model would invent a
+      // summary for an empty job (two 9 Dec rows carried summaries that
+      // did not match their titles). Skip both here, like the Khamsat
+      // scraper already skips bad rows.
+      if (!raw.url || !raw.url.includes('/project/')) continue;
+      const title = (raw.title || '').trim();
+      if (!title && !(raw.description || '').trim()) continue;
+
       const idMatch = fullUrl.match(/\/project[s]?\/(\d+)/);
       const externalId = idMatch ? idMatch[1] : `mostaql-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
 
       const project: MostaqlProject = {
         external_id: externalId,
-        title: raw.title,
+        title,
         description: raw.description,
         budget: raw.budget,
         budget_currency: 'USD',
