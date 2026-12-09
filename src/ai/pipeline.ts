@@ -89,9 +89,17 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
       console.log(`  [${job.platform}] Score ${result.score}/5 | ${displayTitle}`);
 
       if (result.score >= agentConfig.scoring.highScoreThreshold) {
-        highScore++;
-
-        await sendHighScoreAlert(job, result);
+        // Count only DELIVERED alerts: on 9 Dec 2026 (run 48334907793) all
+        // Telegram sends in a cycle failed with ECONNRESET/ETIMEDOUT and
+        // the old code counted 3 alerts that never arrived. A failed send
+        // is logged loudly here; the job stays 'analyzed' (no re-alert
+        // will fire — see the report for the recovery note).
+        const delivered = await sendHighScoreAlert(job, result);
+        if (delivered) {
+          highScore++;
+        } else {
+          console.error(`  [${job.platform}] ALERT FAILED for job #${job.id} (score ${result.score}) — alert lost, job stays 'analyzed'`);
+        }
       }
       
       // Sequential throttle: wait 3s before next job to avoid burst rate limiting
@@ -164,5 +172,5 @@ async function sendHighScoreAlert(
 
   lines.push(``, `[🔗 رابط المشروع](${url})`);
 
-  await notifyTelegram(lines.join('\n'), job.id, url);
+  return notifyTelegram(lines.join('\n'), job.id, url);
 }
