@@ -62,6 +62,10 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
     }
 
     const rawRequests = await page.evaluate((sections) => {
+      // A null body means the page never committed a document (blocked /
+      // failed navigation) — say so plainly instead of crashing on a
+      // cryptic "Cannot read properties of null (reading 'innerText')".
+      if (!document.body) throw new Error('Khamsat: page loaded without a document body');
       const items: any[] = [];
       const allText = document.body.innerText.toLowerCase();
       const isTargetSection = sections.some((s) => allText.includes(s.toLowerCase()));
@@ -141,7 +145,7 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
         await humanDelay(1000, 2000);
         const enriched = await page.evaluate(() => {
           // Extract comments count from header text like "التعليقات (X)"
-          const headerText = document.body.innerText;
+          const headerText = document.body?.innerText ?? '';
           const commentsMatch = headerText.match(/التعليقات\s*\((\d+)\)/);
           const count = commentsMatch ? parseInt(commentsMatch[1], 10) : 0;
 

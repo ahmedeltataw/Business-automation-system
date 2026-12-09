@@ -116,6 +116,20 @@ async function runFullCycle(): Promise<void> {
 
     console.log(`\nTotal scraped: ${totalScraped}`);
 
+    // A cycle that scraped NOTHING because a platform errored must fail
+    // loudly — a green run with 0 jobs is how the pipeline silently died
+    // for months (9 Dec 2026, run 48336547714: Khamsat crashed, Mostaql
+    // returned 0 rows, run still reported success). Zero rows with NO
+    // error (a genuinely empty listing page) is still a success.
+    const failedPlatforms = Object.entries(platformResults)
+      .filter(([, v]) => v < 0)
+      .map(([name]) => name);
+    if (totalScraped === 0 && failedPlatforms.length > 0) {
+      throw new Error(
+        `All scrapers failed: ${failedPlatforms.join(', ')} — see [platform] Error lines above`
+      );
+    }
+
     // Step 2: Run AI pipeline
     const { analyzed, highScore } = await runAnalysisPipeline();
 
@@ -135,6 +149,10 @@ async function runFullCycle(): Promise<void> {
     status = 'error';
     console.error(`[Scheduler] Cycle failed: ${err.message}`);
     logSystemEvent('scheduler_error', err.message);
+    // Re-throw so the GH Actions entry (scrapers/run.ts) exits non-zero —
+    // swallowing the error here is what made broken cycles look green.
+    // startAutopilot and cron/index.ts already handle the rejection.
+    throw err;
   } finally {
     await releaseLock(status);
   }
