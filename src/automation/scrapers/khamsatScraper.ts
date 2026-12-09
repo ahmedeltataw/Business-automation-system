@@ -1,6 +1,6 @@
 import { insertNewJobsOnly } from './persistJobs';
 import { ensureSession } from '../sessionManager';
-import { createStealthBrowser, humanDelay } from '../browserConfig';
+import { createStealthBrowser, gotoListing, humanDelay } from '../browserConfig';
 import { notifyTelegram } from '../../telegram/notifier';
 import { checkBan } from '../../monitoring/banDetector';
 import { agentConfig } from '../../config/agentConfig';
@@ -49,10 +49,7 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
     await page.context().addCookies(cookies);
 
     const platform = agentConfig.scrapers.platforms.khamsat;
-    await page.goto(platform.baseUrl + platform.projectsPath, {
-      waitUntil: 'domcontentloaded',
-      timeout: agentConfig.scrapers.navTimeout,
-    });
+    await gotoListing(page, platform.baseUrl + platform.projectsPath, agentConfig.scrapers.navTimeout);
     await humanDelay(1000, 2000);
 
     const banResult = await checkBan(page);

@@ -62,14 +62,31 @@ export async function releaseLock(status: string): Promise<void> {
     .eq('id', 'main');
 }
 
-function logSystemEvent(type: string, summary: string, details?: Record<string, unknown>): void {
-  supabase.from('system_log').insert({
+async function logSystemEvent(type: string, summary: string, details?: Record<string, unknown>): Promise<void> {
+  const { error } = await supabase.from('system_log').insert({
     event_type: type,
     summary,
     details: details ?? {},
-  }).then(({ error }) => {
-    if (error) console.error(`[SystemLog] insert error: ${error.message}`);
   });
+  if (error) console.error(`[SystemLog] insert error: ${error.message}`);
+}
+
+// One error_log row per failed platform, awaited before any rethrow: the
+// fire-and-forget system_log insert above is lost when the process exits
+// fast after a failure (run 48430159389 wrote no system_log row at all),
+// so the cause must be persisted while the process is still alive.
+async function logScraperErrors(platformErrors: Record<string, { type: string; message: string }>): Promise<void> {
+  const entries = Object.entries(platformErrors);
+  if (entries.length === 0) return;
+  const { error } = await supabase.from('error_log').insert(
+    entries.map(([platform, { type, message }]) => ({
+      platform,
+      error_type: type,
+      error_message: message,
+      created_at: new Date().toISOString(),
+    })),
+  );
+  if (error) console.error(`[Scheduler] error_log insert error: ${error.message}`);
 }
 
 async function runFullCycle(): Promise<void> {
@@ -87,6 +104,10 @@ async function runFullCycle(): Promise<void> {
 
   let status = 'success';
   const platformResults: Record<string, number> = {};
+  // Per-platform failure causes, kept so the loud-fail error and the
+  // persisted error_log rows can name them (10 Dec 2026: the old message
+  // pointed at console lines that vanish with the runner).
+  const platformErrors: Record<string, { type: string; message: string }> = {};
 
   try {
     // Step 1: Scrape all platforms
@@ -104,12 +125,15 @@ async function runFullCycle(): Promise<void> {
         totalScraped += results.length;
         console.log(`[${name}] Done: ${results.length} items`);
       } catch (err: any) {
+        const message = err?.message ?? String(err);
         if (err instanceof SessionExpiredError) {
           console.error(`[${name}] Session expired — skipped`);
           platformResults[name] = -1;
+          platformErrors[name] = { type: 'session_expired', message };
         } else {
-          console.error(`[${name}] Error: ${err.message}`);
+          console.error(`[${name}] Error: ${message}`);
           platformResults[name] = -2;
+          platformErrors[name] = { type: 'scraper_failure', message };
         }
       }
     }
@@ -125,9 +149,10 @@ async function runFullCycle(): Promise<void> {
       .filter(([, v]) => v < 0)
       .map(([name]) => name);
     if (totalScraped === 0 && failedPlatforms.length > 0) {
-      throw new Error(
-        `All scrapers failed: ${failedPlatforms.join(', ')} — see [platform] Error lines above`
-      );
+      const causes = failedPlatforms
+        .map((name) => `${name}: ${platformErrors[name]?.message ?? 'unknown error'}`)
+        .join('; ');
+      throw new Error(`All scrapers failed: ${causes}`);
     }
 
     // Step 2: Run AI pipeline
@@ -148,7 +173,10 @@ async function runFullCycle(): Promise<void> {
   } catch (err: any) {
     status = 'error';
     console.error(`[Scheduler] Cycle failed: ${err.message}`);
-    logSystemEvent('scheduler_error', err.message);
+    // Await both writes before rethrowing: a fast process exit after the
+    // throw loses fire-and-forget rows (run 48430159389 left no trace).
+    await logSystemEvent('scheduler_error', err.message, { platform_errors: platformErrors });
+    await logScraperErrors(platformErrors);
     // Re-throw so the GH Actions entry (scrapers/run.ts) exits non-zero —
     // swallowing the error here is what made broken cycles look green.
     // startAutopilot and cron/index.ts already handle the rejection.

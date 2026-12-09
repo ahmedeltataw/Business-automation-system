@@ -1,6 +1,6 @@
 import { insertNewJobsOnly } from './persistJobs';
 import { ensureSession } from '../sessionManager';
-import { createStealthBrowser, humanDelay } from '../browserConfig';
+import { createStealthBrowser, gotoListing, humanDelay } from '../browserConfig';
 import { notifyTelegram } from '../../telegram/notifier';
 import { checkBan } from '../../monitoring/banDetector';
 import { agentConfig } from '../../config/agentConfig';
@@ -39,10 +39,7 @@ export async function scrapeMostaql(): Promise<MostaqlProject[]> {
     await page.context().addCookies(cookies);
 
     const platform = agentConfig.scrapers.platforms.mostaql;
-    await page.goto(platform.baseUrl + platform.projectsPath, {
-      waitUntil: 'domcontentloaded',
-      timeout: agentConfig.scrapers.navTimeout,
-    });
+    await gotoListing(page, platform.baseUrl + platform.projectsPath, agentConfig.scrapers.navTimeout);
     await humanDelay(1000, 2000);
 
     const banResult = await checkBan(page);
@@ -76,6 +73,19 @@ export async function scrapeMostaql(): Promise<MostaqlProject[]> {
 
       return items;
     });
+
+    if (rawProjects.length === 0) {
+      // Diagnostic only (10 Dec 2026): the runner sometimes gets an empty
+      // render while the same URL serves rows elsewhere — record what the
+      // page actually was so the next failure is diagnosable. Still
+      // returns [] below, as before.
+      const diag = await page.evaluate(() => ({
+        title: document.title,
+        url: location.href,
+        bodyLength: document.body?.innerText.length ?? 0,
+      })).catch(() => null);
+      console.error(`[mostaql] 0 rows parsed — title=${diag?.title ?? 'n/a'} url=${diag?.url ?? 'n/a'} bodyLength=${diag?.bodyLength ?? 'n/a'}`);
+    }
 
     for (const raw of rawProjects) {
       const fullUrl = raw.url

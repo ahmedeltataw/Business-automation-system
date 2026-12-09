@@ -74,6 +74,36 @@ export async function humanDelay(minMs?: number, maxMs?: number): Promise<void> 
   return new Promise((resolve) => setTimeout(resolve, delay));
 }
 
+// Listing navigation from datacenter IPs (GitHub runners) is flaky: the
+// page sometimes commits no document at all, or goto fails outright
+// (runs 48429190355 + 48430159389, 10 Dec 2026: Mostaql 0 rows, Khamsat
+// "page loaded without a document body"). Retry a few times with backoff
+// before giving up, and name the URL + HTTP status in the final error so
+// the scheduler can report the cause instead of a bare stack line.
+export async function gotoListing(page: Page, url: string, timeout: number): Promise<void> {
+  const backoffMs = [5000, 10000];
+  let lastError: Error | null = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout });
+      const status = response?.status();
+      if (status !== undefined && status >= 400) {
+        throw new Error(`HTTP ${status}`);
+      }
+      const hasBody = await page.evaluate(() => !!document.body).catch(() => false);
+      if (!hasBody) {
+        throw new Error(`no document body after navigation (HTTP ${status ?? 'n/a'})`);
+      }
+      return;
+    } catch (err: any) {
+      lastError = err instanceof Error ? err : new Error(String(err));
+      console.error(`[goto] attempt ${attempt}/3 failed for ${url}: ${lastError.message}`);
+      if (attempt < 3) await new Promise((r) => setTimeout(r, backoffMs[attempt - 1]));
+    }
+  }
+  throw new Error(`Listing navigation failed after 3 attempts: ${url} — ${lastError?.message ?? 'unknown error'}`);
+}
+
 export function generateBezierPath(start: Point, end: Point, steps: number = B.bezierSteps): Point[] {
   const dx = end.x - start.x;
   const dy = end.y - start.y;
