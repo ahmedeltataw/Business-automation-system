@@ -52,9 +52,13 @@ export async function logUsage(
   tokensUsed: number,
   endpoint: string
 ): Promise<void> {
+  // tokens_used is an integer column — a fractional estimate (Cloudflare
+  // used to send text.length / 4, e.g. 220.5) failed the insert on every
+  // successful call, so usage was never recorded and the daily-limit
+  // guardrail always saw 0. Round here so no adapter can break logging.
   const { error } = await supabase.from('ai_usage_log').insert({
     model_name: modelName,
-    tokens_used: tokensUsed,
+    tokens_used: Math.round(tokensUsed),
     endpoint,
     date: todayDate(),
   });

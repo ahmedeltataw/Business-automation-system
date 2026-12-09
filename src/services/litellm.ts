@@ -253,11 +253,18 @@ class LiteLLMGateway {
       }
 
       const data: any = await response.json();
-      const text = data.result?.response?.trim() ?? '';
-      if (!text) throw new Error('Cloudflare: empty response');
+      // Workers AI usually returns { result: { response: "<text>" } }, but
+      // the shape is not guaranteed — on 9 Dec 2026 runs it sometimes came
+      // back non-string, and `.trim()` on it threw on nearly every call,
+      // killing the whole Cloudflare step. Normalize any shape to text.
+      const raw: unknown = data.result?.response ?? data.result;
+      let text = '';
+      if (typeof raw === 'string') text = raw.trim();
+      else if (raw != null) text = JSON.stringify(raw).trim();
+      if (!text || text === '{}') throw new Error('Cloudflare: empty response');
 
       const duration = Date.now() - startTime;
-      const estimatedTokens = text.length / 4;
+      const estimatedTokens = Math.ceil(text.length / 4);
       console.log(`[LiteLLM] cloudflare/${modelName} | ~${estimatedTokens} tokens | ${duration}ms`);
 
       return { text, tokensUsed: estimatedTokens, modelUsed: `cloudflare/${modelName}` };
