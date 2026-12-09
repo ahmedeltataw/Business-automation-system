@@ -79,7 +79,7 @@ class GroqClient {
           continue;
         }
         console.log(`[Groq] ${model} failed: ${err.message}`);
-        break;
+        continue;
       }
     }
 

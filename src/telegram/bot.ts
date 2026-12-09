@@ -6,8 +6,10 @@ import { notifyTelegram } from './notifier';
 
 const bot = new Bot(env.TELEGRAM_BOT_TOKEN);
 
-// Authorized User ID (matching the chat owner for simplicity)
-const ADMIN_ID = parseInt(env.TELEGRAM_CHAT_ID);
+// Admin user ID for button actions. Separate from TELEGRAM_CHAT_ID (the
+// alert destination): when alerts go to a group, TELEGRAM_CHAT_ID is a
+// negative group id and no real user would ever match it.
+const ADMIN_ID = parseInt(env.TELEGRAM_ADMIN_ID);
 
 bot.on('callback_query', async (ctx) => {
   if (ctx.from?.id !== ADMIN_ID) {

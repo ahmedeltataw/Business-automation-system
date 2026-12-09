@@ -63,14 +63,14 @@ async function checkGemini() {
     const { GoogleGenAI } = await import('@google/genai') as any;
     const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.6-flash',
       contents: 'Respond with ONLY the word: Connected',
     });
     const text = response.text?.trim() ?? '';
     if (!text.toLowerCase().includes('connected')) {
       throw new Error(`Unexpected response: "${text}"`);
     }
-    log('Gemini 2.5 Flash', true, `Responded: "${text}"`);
+    log('Gemini 3.6 Flash', true, `Responded: "${text}"`);
     return true;
   } catch (err: any) {
     log('Gemini 2.5 Flash', false, err.message ?? String(err));

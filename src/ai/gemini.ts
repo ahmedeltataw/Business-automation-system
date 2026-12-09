@@ -35,16 +35,18 @@ class GeminiClient {
 
     for (const attempt of G.retryAttempts) {
       try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), G.timeoutMs);
-
-        const response = await this.client.models.generateContent({
-          model: modelName,
-          contents: prompt,
-          config,
-        });
-
-        clearTimeout(timeout);
+        // NOTE: @google/genai's generateContent takes no abort signal, so
+        // the timeout is enforced by racing the call instead of an
+        // AbortController (the old controller was created but never wired
+        // to anything, so the timeout silently did nothing).
+        const response: any = await withTimeout(
+          this.client.models.generateContent({
+            model: modelName,
+            contents: prompt,
+            config,
+          }),
+          G.timeoutMs
+        );
 
         const text = response.text?.trim() ?? '';
         const tokens = response.usageMetadata?.totalTokenCount ?? 0;
@@ -96,16 +98,14 @@ class GeminiClient {
 
     for (const attempt of G.retryAttempts) {
       try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), G.timeoutMs);
-
-        const response = await this.client.models.generateContent({
-          model: modelName,
-          contents: prompt,
-          config,
-        });
-
-        clearTimeout(timeout);
+        const response: any = await withTimeout(
+          this.client.models.generateContent({
+            model: modelName,
+            contents: prompt,
+            config,
+          }),
+          G.timeoutMs
+        );
 
         const text = response.text?.trim() ?? '';
         const tokens = response.usageMetadata?.totalTokenCount ?? 0;
@@ -133,6 +133,19 @@ class GeminiClient {
 
     throw lastError || new Error('Unknown Gemini error');
   }
+}
+
+/**
+ * Rejects after `ms` if `promise` has not settled. The underlying request
+ * keeps running in the background (the SDK exposes no cancel signal), but
+ * the caller fails fast instead of hanging forever.
+ */
+function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
+  let timer: NodeJS.Timeout;
+  const timeout = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`Gemini: timed out after ${ms}ms`)), ms);
+  });
+  return Promise.race([promise, timeout]).finally(() => clearTimeout(timer));
 }
 
 export const gemini = new GeminiClient();

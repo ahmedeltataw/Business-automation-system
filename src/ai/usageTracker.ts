@@ -1,30 +1,24 @@
 import { supabase } from '../config/db';
 
+// Daily per-model call limits. Limits for the Gemini 3.x models are carried
+// over from the retired predecessors they replace (2.0-flash -> 3.6-flash,
+// 2.5-pro -> 3.8-flash). 'codex/gpt-6.1-sol' is capped at 100 calls/day as a
+// guardrail: it is a paid third-party relay, last resort only.
 const MODEL_LIMITS: Record<string, number> = {
-  'gemma-4-31b-it': 1500,
-  'gemma-4-26b-a4b-it': 1500,
-  'gemini-2.5-flash': 20,
-  'gemini-2.5-pro': 25,
-  'gemini-2.0-flash': 1500,
-  'gemini-1.5-flash': 1500,
-  'groq/llama-3-70b': 999999,
-  'groq/llama3-8b-8192': 999999,
-  'groq/llama-3.1-8b-instant': 999999,
-  'groq/llama-3.3-70b-versatile': 999999,
+  'gemini-3.6-flash': 1500,
+  'gemini-3.5-flash-lite': 1500,
+  'gemini-3.8-flash': 25,
+  'groq/openai/gpt-oss-20b': 999999,
+  'groq/openai/gpt-oss-120b': 999999,
   'hf/meta-llama/Llama-3.3-70B-Instruct': 500,
   'hf/deepseek-ai/DeepSeek-V3': 500,
   'hf/facebook/opt-125m': 500,
   'cloudflare/@cf/meta/llama-3.1-8b-instruct': 10000,
-  'cloudflare/@cf/meta/llama-3.3-70b-instruct': 10000,
+  'cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast': 10000,
   'deepseek/deepseek-chat': 500,
-  'openrouter/google/gemma-2-9b-it:free': 999999,
-  'openrouter/meta-llama/llama-3-8b-instruct:free': 999999,
-  'openrouter/google/gemini-flash-1.5': 999999,
   'openrouter/google/gemma-4-26b-a4b-it:free': 999999,
   'openrouter/google/gemma-4-31b-it:free': 999999,
-  'openrouter/deepseek/deepseek-v4-flash:free': 999999,
-  'openrouter/meta-llama/llama-3.3-70b-instruct:free': 999999,
-  'openrouter/google/gemini-2.0-flash': 999999,
+  'codex/gpt-6.1-sol': 100,
 };
 
 
@@ -108,28 +102,19 @@ export async function getUsageSummaryMessage(): Promise<string> {
   const usage = await getTotalUsageToday();
 
   const labels: Record<string, string> = {
-    'gemma-4-31b-it': 'Gemma 4 31B',
-    'gemma-4-26b-a4b-it': 'Gemma 4 26B',
-    'gemini-2.5-flash': 'Gemini 2.5 Flash',
-    'gemini-2.5-pro': 'Gemini 2.5 Pro',
-    'gemini-2.0-flash': 'Gemini 2.0 Flash (Free)',
-    'gemini-1.5-flash': 'Gemini 1.5 Flash (Free)',
-    'groq/llama-3-70b': 'Groq Llama-3',
-    'groq/llama3-8b-8192': 'Groq Llama-3 8B (Free)',
-    'groq/llama-3.1-8b-instant': 'Groq Llama-3.1 8B (Free)',
-    'groq/llama-3.3-70b-versatile': 'Groq Llama-3.3 70B (Free)',
+    'gemini-3.6-flash': 'Gemini 3.6 Flash (Free)',
+    'gemini-3.5-flash-lite': 'Gemini 3.5 Flash Lite (Free)',
+    'gemini-3.8-flash': 'Gemini 3.8 Flash (Free)',
+    'groq/openai/gpt-oss-20b': 'Groq GPT-OSS 20B (Free)',
+    'groq/openai/gpt-oss-120b': 'Groq GPT-OSS 120B (Free)',
     'hf/meta-llama/Llama-3.3-70B-Instruct': 'HF Llama-3.3',
     'hf/deepseek-ai/DeepSeek-V3': 'HF DeepSeek V3',
     'cloudflare/@cf/meta/llama-3.1-8b-instruct': 'CF Llama-3.1 8B (Free)',
-    'cloudflare/@cf/meta/llama-3.3-70b-instruct': 'CF Llama-3.3 70B (Free)',
+    'cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast': 'CF Llama-3.3 70B (Free)',
     'deepseek/deepseek-chat': 'DeepSeek Chat',
-    'openrouter/google/gemma-2-9b-it:free': 'OR Gemma 2 9B (Free)',
-    'openrouter/meta-llama/llama-3-8b-instruct:free': 'OR Llama-3 8B (Free)',
-    'openrouter/google/gemini-flash-1.5': 'OR Gemini Flash 1.5',
     'openrouter/google/gemma-4-26b-a4b-it:free': 'OR Gemma 4 26B (Free)',
     'openrouter/google/gemma-4-31b-it:free': 'OR Gemma 4 31B (Free)',
-    'openrouter/deepseek/deepseek-v4-flash:free': 'OR DeepSeek V4 Flash (Free)',
-    'openrouter/meta-llama/llama-3.3-70b-instruct:free': 'OR Llama-3.3 70B (Free)',
+    'codex/gpt-6.1-sol': 'Codex gpt-6.1-sol (Xingchi, last resort)',
   };
 
   const lines = ['📊 *تقرير استهلاك AI اليوم:*', ''];

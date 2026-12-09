@@ -81,7 +81,7 @@ class CloudflareAI {
           continue;
         }
         console.log(`[Cloudflare] ${model} failed: ${err.message}`);
-        break;
+        continue;
       }
     }
 

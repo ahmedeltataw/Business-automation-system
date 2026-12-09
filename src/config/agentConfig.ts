@@ -47,17 +47,19 @@ export const agentConfig = {
       temperature: 0.7,
       maxTokens: 1500,
       models: [
-        'llama-3.3-70b-versatile',
-        'llama3-8b-8192',
-        'llama-3.1-8b-instant',
-        'llama-3.2-90b-vision-preview',
-        'llama-3.2-11b-vision-preview',
+        // Live Groq model IDs (verified 9 Dec 2026). The llama-3.x
+        // models Groq retired on 16 Aug 2026 (llama-3.1-8b-instant,
+        // llama-3.3-70b-versatile, llama3-8b-8192) and the llama-3.2
+        // vision previews are gone; this client is unused by the live
+        // path (router -> litellm), so the list is reference only.
+        'openai/gpt-oss-120b',
+        'openai/gpt-oss-20b',
       ],
       keyRotationEnabled: true,
     },
     qualifyChain: ['lead-scorer'],
     proposalChain: ['proposal-generator'],
-    googleFallbackModels: ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemma-4-31b-it'],
+    googleFallbackModels: ['gemini-3.5-flash-lite', 'gemini-3.8-flash'],
     litellm: {
       aliases: ['lead-scorer', 'proposal-generator', 'backup-agent'],
       cooldownMs: 60000,
@@ -67,8 +69,7 @@ export const agentConfig = {
       timeoutMs: 30000,
       models: [
         '@cf/meta/llama-3.1-8b-instruct',
-        '@cf/meta/llama-3.3-70b-instruct',
-        '@cf/qwen/qwen1.5-14b-chat-awq',
+        '@cf/meta/llama-3.3-70b-instruct-fp8-fast',
       ],
     },
   },
