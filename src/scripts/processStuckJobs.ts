@@ -1,6 +1,5 @@
 import { supabase } from '../config/db';
 import { aiRouter, AllModelsExhaustedError } from '../ai/router';
-import { generateProposal } from '../ai/proposalGenerator';
 import { notifyTelegram } from '../telegram/notifier';
 import { agentConfig } from '../config/agentConfig';
 
@@ -18,7 +17,7 @@ async function main() {
   }
   console.log(`Found ${jobs.length} stuck jobs\n`);
 
-  let analyzed = 0, highScore = 0, proposals = 0;
+  let analyzed = 0, highScore = 0;
   for (const job of jobs) {
     const desc = (job.description || '').replace(/<[^>]+>/g, '').trim();
     const title = (job.title || '').trim();
@@ -44,14 +43,8 @@ async function main() {
 
       if (result.score >= agentConfig.scoring.highScoreThreshold) {
         highScore++;
-        const proposal = await generateProposal(job, result);
-        if (proposal) {
-          await supabase.from('scraped_jobs').update({
-            ai_proposal_text: proposal,
-            ai_proposal_generated_at: new Date().toISOString(),
-          }).eq('id', job.id);
-          proposals++;
-        }
+        // No proposal draft here by design (9 Dec 2026): the final proposal
+        // is Instinct's job after Nasser's analysis, never King's.
       }
     } catch (err: any) {
       if (err instanceof AllModelsExhaustedError) {
@@ -61,7 +54,7 @@ async function main() {
       console.error(`  Failed: ${title.slice(0,60)} — ${err.message}`);
     }
   }
-  console.log(`\n✅ Analyzed: ${analyzed} | High-score: ${highScore} | Proposals: ${proposals}`);
-  await notifyTelegram(`📊 *Stuck Jobs Processed*\nAnalyzed: ${analyzed}\nHigh-score: ${highScore}\nProposals: ${proposals}`);
+  console.log(`\n✅ Analyzed: ${analyzed} | High-score: ${highScore}`);
+  await notifyTelegram(`📊 *Stuck Jobs Processed*\nAnalyzed: ${analyzed}\nHigh-score: ${highScore}`);
 }
 main().catch(e => console.error('Fatal:', e));

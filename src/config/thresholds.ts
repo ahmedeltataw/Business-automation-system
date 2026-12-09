@@ -2,7 +2,6 @@ import { agentConfig } from './agentConfig';
 
 export const MIN_RELEVANT_SCORE = agentConfig.scoring.minRelevantScore;
 export const HIGH_SCORE_THRESHOLD = agentConfig.scoring.highScoreThreshold;
-export const PROPOSAL_MIN_SCORE = agentConfig.scoring.proposalMinScore;
 
 export const CRON_EVERY_15_MIN = agentConfig.scheduler.cronEvery15Min;
 export const CRON_MIDNIGHT = agentConfig.scheduler.cronMidnight;

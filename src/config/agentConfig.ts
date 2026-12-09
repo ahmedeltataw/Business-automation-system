@@ -58,10 +58,9 @@ export const agentConfig = {
       keyRotationEnabled: true,
     },
     qualifyChain: ['lead-scorer'],
-    proposalChain: ['proposal-generator'],
     googleFallbackModels: ['gemini-3.5-flash-lite', 'gemini-3.8-flash'],
     litellm: {
-      aliases: ['lead-scorer', 'proposal-generator', 'backup-agent'],
+      aliases: ['lead-scorer', 'backup-agent'],
       cooldownMs: 60000,
       numRetries: 3,
     },
@@ -77,7 +76,6 @@ export const agentConfig = {
   scoring: {
     minRelevantScore: 3,
     highScoreThreshold: 4,
-    proposalMinScore: 4,
   },
 
   pipeline: {
@@ -101,32 +99,6 @@ export const agentConfig = {
       bahar: { baseUrl: 'https://bahar.website', projectsPath: '/projects', currency: 'EGP' },
       ureed: { baseUrl: 'https://ureed.com', projectsPath: '/projects', currency: 'USD' },
     } as Record<string, { baseUrl: string; projectsPath: string; currency: string }>,
-  },
-
-  proposal: {
-    wordCount: { min: 150, max: 300 },
-    typeProfiles: {
-      'UI/UX': {
-        name: 'تصميم تجربة وواجهة المستخدم',
-        tools: 'Figma (Wireframing, User Flows, Interactive Prototyping)',
-        hook: 'تصميم واجهات مستخدم احترافية تركز على تجربة المستخدم وسهولة الاستخدام',
-      },
-      'Websites/Webapps': {
-        name: 'تطوير المواقع والتطبيقات الويب',
-        tools: 'React/Vite (Frontend), Laravel/PHP (Backend), CUBE CSS/BEM (Styling), Lighthouse > 90%',
-        hook: 'تطوير مواقع ويب فائقة السرعة وعالية الأداء باستخدام أحدث التقنيات',
-      },
-      'Full-Stack': {
-        name: 'التطوير المتكامل (Full-Stack)',
-        tools: 'React/Vite + Laravel/PHP + Optimized Performance',
-        hook: 'حلول تقنية متكاملة من الواجهات الأمامية حتى الخادم بأداء استثنائي',
-      },
-      'Mobile': {
-        name: 'تطوير تطبيقات الجوال',
-        tools: 'Flutter • Firebase • iOS • Android',
-        hook: 'تطبيقات جوال عابرة للمنصات بأداء أصلي',
-      },
-    } as Record<string, { name: string; tools: string; hook: string }>,
   },
 
   notifications: {

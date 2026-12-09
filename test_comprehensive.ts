@@ -128,7 +128,6 @@ const SCHEMA = {
     is_relevant: { type: 'boolean' },
     project_type: { type: 'string' },
     tech_stack: { type: 'array', items: { type: 'string' } },
-    tailoredArabicProposal: { type: 'string' },
   },
   required: ['score', 'is_relevant', 'project_type', 'tech_stack'],
 };
@@ -174,15 +173,16 @@ const aiTests: TestCase[] = [
   },
   {
     id: 'AI02',
-    name: 'free-proposal-generator returns Arabic text',
+    name: 'proposal-generator alias removed — King writes no drafts',
     category: 'LiteLLM',
     run: async () => {
-      const prompt = 'Write a short Arabic proposal for: "تصميم موقع ويب لشركة عقارات"';
-      const result = await litellm.call('free-proposal-generator', prompt, SYSTEM_INSTRUCTION);
-      if (result.text.length < 20) return { pass: false, detail: `Response too short: ${result.text.length} chars` };
-      const hasArabic = /[\u0600-\u06FF]/.test(result.text);
-      if (!hasArabic) return { pass: false, detail: 'No Arabic text found in response' };
-      return { pass: true, detail: `Model: ${result.modelUsed}, Length: ${result.text.length} chars, Arabic: ✓` };
+      try {
+        await litellm.call('free-proposal-generator', 'Write a short Arabic proposal', SYSTEM_INSTRUCTION);
+        return { pass: false, detail: 'free-proposal-generator still resolves — proposal generation was supposed to be removed' };
+      } catch (err: any) {
+        if (!/unsupported provider prefix|unknown alias|all models failed/.test(err.message)) return { pass: false, detail: `Unexpected error: ${err.message}` };
+        return { pass: true, detail: `Alias gone as designed: ${err.message.slice(0, 120)}` };
+      }
     },
   },
   {

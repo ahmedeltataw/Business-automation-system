@@ -21,11 +21,13 @@ export interface ModelAlias {
 // - ':key2' variants (gemini-2.0-flash:key2, groq/...:key2) — GEMINI_API_KEY_2
 //   and GROQ_API_KEY_2 are not configured (no GitHub secrets). Re-add a
 //   '<model>:key2' entry next to its primary when the secret exists.
-// - OpenRouter entries — OPENROUTER_API_KEY is not configured (no GitHub
-//   secret). Verified live 9 Dec 2026 against the OpenRouter free catalogue:
+// - OpenRouter entries — OPENROUTER_API_KEY exists as a GitHub secret
+//   (verified 9 Dec 2026), but no chain entry is wired in: the workflow
+//   never sets it and no alias references an openrouter/ model. Verified
+//   live 9 Dec 2026 against the OpenRouter free catalogue:
 //   'openrouter/google/gemma-4-26b-a4b-it:free' and
 //   'openrouter/google/gemma-4-31b-it:free' are real free IDs and can be
-//   re-added once the key exists. The old entries
+//   re-added once the key is passed to the workflow. The old entries
 //   'openrouter/meta-llama/llama-3.3-70b-instruct:free' and
 //   'openrouter/deepseek/deepseek-v4-flash:free' are NOT in the current free
 //   catalogue — do not re-add them without re-verifying.
@@ -47,15 +49,6 @@ const ALIASES: Record<string, ModelAlias> = {
       'codex/gpt-6.1-sol',
     ],
   },
-  'free-proposal-generator': {
-    name: 'free-proposal-generator',
-    models: [
-      'gemini-3.6-flash',
-      'groq/openai/gpt-oss-120b',
-      'cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast',
-      'codex/gpt-6.1-sol',
-    ],
-  },
   'free-backup-agent': {
     name: 'free-backup-agent',
     models: [
@@ -71,15 +64,6 @@ const ALIASES: Record<string, ModelAlias> = {
       'cloudflare/@cf/meta/llama-3.1-8b-instruct',
       'gemini-3.5-flash-lite',
       'groq/openai/gpt-oss-20b',
-      'codex/gpt-6.1-sol',
-    ],
-  },
-  'proposal-generator': {
-    name: 'proposal-generator',
-    models: [
-      'deepseek/deepseek-chat',
-      'gemini-3.5-flash-lite',
-      'cloudflare/@cf/meta/llama-3.3-70b-instruct-fp8-fast',
       'codex/gpt-6.1-sol',
     ],
   },

@@ -88,7 +88,7 @@ interface JobAnalysis {
   lead_score_warning?: string;
 }
 
-export type AIEndpoint = 'qualify' | 'propose' | 'followup';
+export type AIEndpoint = 'qualify' | 'followup';
 
 export interface RouterResult {
   response: string;
@@ -143,23 +143,11 @@ Apply the scoring criteria strictly. Return valid JSON only.`;
 
 export async function callAI(
   prompt: string,
-  endpoint: Exclude<AIEndpoint, 'propose'>
+  endpoint: AIEndpoint
 ): Promise<RouterResult> {
     const result = await litellm.call('free-backup-agent', prompt);
   await logUsage(result.modelUsed, result.tokensUsed, endpoint);
   return { response: result.text, modelUsed: result.modelUsed, tokensUsed: result.tokensUsed };
-}
-
-export async function callProposalAI(prompt: string, systemPrompt?: string): Promise<RouterResult | null> {
-  try {
-    const fullPrompt = systemPrompt ? `${systemPrompt}\n\n${prompt}` : prompt;
-    const result = await litellm.call('free-proposal-generator', fullPrompt);
-    await logUsage(result.modelUsed, result.tokensUsed, 'propose');
-    return { response: result.text, modelUsed: result.modelUsed, tokensUsed: result.tokensUsed };
-  } catch (err: any) {
-    console.error(`[Router] Proposal generation failed: ${err.message}`);
-    return null;
-  }
 }
 
 export async function getRemainingQuota(): Promise<Record<string, number>> {
