@@ -1,7 +1,19 @@
 import { Bot, InlineKeyboard } from 'grammy';
 import { env } from '../config/env';
 
-const bot = new Bot(env.TELEGRAM_BOT_TOKEN);
+// Use Node's global fetch (undici), NOT grammy's bundled node-fetch:
+// node-fetch ignores proxy env vars entirely and connects direct, which on
+// the self-hosted runner dies with EPROTO "wrong version number" (runs
+// 48640572999 + 48645297800 lost 3 score-5 alerts this way). Global fetch
+// honours the proxy when NODE_USE_ENV_PROXY=1 (set in scraper.yml step
+// env). On GitHub-hosted runners there is no proxy env, so global fetch
+// goes direct exactly like node-fetch did — no behaviour change there.
+// grammy's fetch type is node-fetch's; global fetch is the same shape at
+// runtime (grammy calls it with (url, init) and reads .json()), so cast.
+const bot = new Bot(env.TELEGRAM_BOT_TOKEN, {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  client: { fetch: fetch as any },
+});
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
 const MAX_ATTEMPTS = 3;
