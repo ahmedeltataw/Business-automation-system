@@ -54,6 +54,23 @@ jobs:
 
       - name: Run full scraper + AI analysis cycle
         env:
+          # Self-hosted king-scraper-vm only: Chromium on this VM cannot
+          # talk to the egress proxy directly (CONNECT tunnel fails); it
+          # must go through the local forwarder 127.0.0.1:3129 (see
+          # webwatch-forwarder.service — dumb byte-pipe, no inspection).
+          # Node/npm/GitHub traffic in earlier steps uses the direct
+          # egress proxy and works; only this browser step needs the
+          # forwarder. GitHub-hosted runners ignore these vars (the
+          # forwarder address is unreachable there) — but this workflow
+          # now runs ONLY on the self-hosted runner, so that is fine.
+          http_proxy: http://127.0.0.1:3129
+          https_proxy: http://127.0.0.1:3129
+          HTTP_PROXY: http://127.0.0.1:3129
+          HTTPS_PROXY: http://127.0.0.1:3129
+          ALL_PROXY: http://127.0.0.1:3129
+          all_proxy: http://127.0.0.1:3129
+          no_proxy: localhost,127.0.0.1,::1
+          NO_PROXY: localhost,127.0.0.1,::1
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
