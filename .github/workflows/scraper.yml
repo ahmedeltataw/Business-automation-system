@@ -40,9 +40,17 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-playwright-
 
-      - name: Install Playwright Chromium + system deps
+      - name: Install Playwright Chromium
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install chromium && npx playwright install-deps chromium
+        run: npx playwright install chromium
+
+      - name: Install Playwright system deps
+        # Self-hosted king-scraper-vm only: system deps are already present
+        # (Chromium launches fine) and install-deps needs sudo, which this
+        # container forbids ("no new privileges" flag) — run 48637246946
+        # died here. GitHub-hosted runners still get the deps step.
+        if: steps.playwright-cache.outputs.cache-hit != 'true' && runner.environment != 'self-hosted'
+        run: npx playwright install-deps chromium
 
       - name: Run full scraper + AI analysis cycle
         env:
