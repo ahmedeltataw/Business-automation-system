@@ -63,14 +63,12 @@ jobs:
           # forwarder. GitHub-hosted runners ignore these vars (the
           # forwarder address is unreachable there) — but this workflow
           # now runs ONLY on the self-hosted runner, so that is fine.
+          # NOTE: lowercase only — GitHub's workflow parser rejects the
+          # same variable in both cases as a duplicate key (run 48640343085).
           http_proxy: http://127.0.0.1:3129
           https_proxy: http://127.0.0.1:3129
-          HTTP_PROXY: http://127.0.0.1:3129
-          HTTPS_PROXY: http://127.0.0.1:3129
-          ALL_PROXY: http://127.0.0.1:3129
           all_proxy: http://127.0.0.1:3129
           no_proxy: localhost,127.0.0.1,::1
-          NO_PROXY: localhost,127.0.0.1,::1
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
