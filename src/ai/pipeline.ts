@@ -152,7 +152,11 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
 async function markAlerted(jobId: string): Promise<void> {
   const { error } = await supabase
     .from('scraped_jobs')
-    .update({ status: 'alerted', updated_at: new Date().toISOString() })
+    // 'archived', not 'alerted': the scraped_jobs_status_check constraint
+    // rejects 'alerted' (proven 12 Dec 2026 run 49018865236 — every mark
+    // failed and the sweep re-alerted the same 20 jobs each cycle).
+    // 'archived' is the constraint-safe terminal status maintenance uses.
+    .update({ status: 'archived', updated_at: new Date().toISOString() })
     .eq('id', jobId);
   if (error) console.error(`markAlerted failed for ${jobId}:`, error.message);
 }
@@ -162,7 +166,7 @@ async function markAlerted(jobId: string): Promise<void> {
  * 'analyzed' and was never retried — alerts were lost this way on
  * 10 Dec 2026 (EPROTO) and again 12 Dec 2026 (Node 24 AbortSignal),
  * 3 jobs each time, while runs reported success. Delivered alerts now
- * move the job to 'alerted'; anything still 'analyzed' with a high
+ * move the job to 'archived' (constraint-safe terminal status); anything still 'analyzed' with a high
  * score from the last 24h gets its alert (re)sent here. Jobs delivered
  * before this marker existed may re-alert once; card triage dedupes
  * by topic registry, so no duplicate cards.
