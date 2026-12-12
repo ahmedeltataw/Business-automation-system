@@ -17,49 +17,35 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      # No setup-node / actions-cache on the self-hosted runner (12 Dec 2026):
-      # Node 24 is already on the VM and Playwright browsers persist in
-      # ~/.cache/ms-playwright. Both actions download from rotating GitHub
-      # storage hosts (productionresultssa*.blob.core.windows.net,
-      # copilot-proxy.githubusercontent.com), and every new host fires a
-      # Muse approval card for Ahmed — the card drip. The cache also never
-      # exact-hit, so each run re-downloaded ~594 MB for nothing.
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build TypeScript
-        run: npx tsc
-
-      - name: Install Playwright Chromium (only if missing locally)
+      # NO actions/* steps at all (12 Dec 2026, Ahmed: approval card after
+      # every pull). actions/checkout downloads its tarball + the repo from
+      # rotating GitHub storage hosts; every new host fires a Muse
+      # approval card. The repo already lives on this VM — pull it with git
+      # (fixed github.com host), reuse node_modules unless the lockfile
+      # changed, build, run. Secrets still come from GitHub.
+      - name: Pull latest code (local repo, no action downloads)
         run: |
+          cd ~/workspace/business-automation-system
+          git fetch origin main
+          git reset --hard origin/main
+          LOCK_HASH=$(sha256sum package-lock.json | cut -d' ' -f1)
+          if [ ! -d node_modules ] || [ "$(cat node_modules/.lock-hash 2>/dev/null)" != "$LOCK_HASH" ]; then
+            npm ci
+            echo "$LOCK_HASH" > node_modules/.lock-hash
+          else
+            echo "node_modules current — skipping npm ci"
+          fi
+          npx tsc
           if ! ls ~/.cache/ms-playwright/ 2>/dev/null | grep -q '^chromium-'; then
             npx playwright install chromium
           fi
 
       - name: Run full scraper + AI analysis cycle
         env:
-          # Self-hosted king-scraper-vm only: Chromium on this VM cannot
-          # talk to the egress proxy directly (CONNECT tunnel fails); it
-          # must go through the local forwarder 127.0.0.1:3129 (see
-          # webwatch-forwarder.service — dumb byte-pipe, no inspection).
-          # Node/npm/GitHub traffic in earlier steps uses the direct
-          # egress proxy and works; only this browser step needs the
-          # forwarder. GitHub-hosted runners ignore these vars (the
-          # forwarder address is unreachable there) — but this workflow
-          # now runs ONLY on the self-hosted runner, so that is fine.
-          # NOTE: lowercase only — GitHub's workflow parser rejects the
-          # same variable in both cases as a duplicate key (run 48640343085).
           http_proxy: http://127.0.0.1:3129
           https_proxy: http://127.0.0.1:3129
           all_proxy: http://127.0.0.1:3129
           no_proxy: localhost,127.0.0.1,::1
-          # Node 24's fetch (undici) IGNORES proxy env vars unless this is
-          # set — without it grammy's Telegram calls go direct and die with
-          # EPROTO "wrong version number" (run 48640572999 lost 2 score-5
-          # alerts this way). Proven by direct test on the runner's node.
           NODE_USE_ENV_PROXY: '1'
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
@@ -73,4 +59,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           XINGCHI_API_KEY: ${{ secrets.XINGCHI_API_KEY }}
-        run: node dist/scrapers/run.js
+        run: |
+          cd ~/workspace/business-automation-system
+          node dist/scrapers/run.js
