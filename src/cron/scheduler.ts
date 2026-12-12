@@ -44,8 +44,9 @@ async function acquireLock(): Promise<boolean> {
     .single();
 
   if (error) {
-    console.error(`[Scheduler] Lock acquire error: ${error.message}`);
-    return false;
+    // A DB error is NOT "another run holds the lock" — returning false here
+    // skipped the whole cycle and exited green (silent no-cards failure).
+    throw new Error(`Lock acquire DB error: ${error.message}`);
   }
 
   return data !== null;
@@ -139,6 +140,18 @@ async function runFullCycle(): Promise<void> {
     }
 
     console.log(`\nTotal scraped: ${totalScraped}`);
+
+    // A platform returning 0 with no error is a silent block/session issue
+    // (Mostaql guest 0 rows, Khamsat null body) — warn the feed so a
+    // shrinking pipeline is visible the same cycle, not days later.
+    const zeroPlatforms = Object.entries(platformResults)
+      .filter(([, v]) => v === 0)
+      .map(([name]) => name);
+    if (zeroPlatforms.length > 0) {
+      await notifyTelegram(
+        `⚠️ *King scrape returned 0*\n${zeroPlatforms.join(', ')} scraped nothing this cycle (possible block/session issue).`
+      ).catch((err) => console.error('[Scheduler] Zero-scrape notification failed:', err));
+    }
 
     // A cycle that scraped NOTHING because a platform errored must fail
     // loudly — a green run with 0 jobs is how the pipeline silently died
