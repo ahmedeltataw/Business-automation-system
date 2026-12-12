@@ -85,7 +85,7 @@ export const agentConfig = {
   scheduler: {
     cronEvery15Min: '*/15 * * * *',
     cronMidnight: '0 0 * * *',
-    lockTimeoutMinutes: 15,
+    lockTimeoutMinutes: 45, // a full analysis batch can exceed 15 min; stale-release must not allow overlapping cycles
   },
 
   scrapers: {
