@@ -46,6 +46,17 @@ async function main() {
   }
   console.log(`\nTotal items scraped: ${total}`);
 
+  const zeroPlatforms = results.filter((r) => !r.error && r.count === 0);
+  if (zeroPlatforms.length > 0) {
+    try {
+      await notifyTelegram(
+        `⚠️ *King scrape returned 0*\n${zeroPlatforms.map((r) => r.platform).join(', ')} scraped nothing this cycle (possible block/session issue).`
+      );
+    } catch (err) {
+      console.error('[Scrape] Zero-scrape notification failed:', err);
+    }
+  }
+
   const failures = results.filter((r) => r.error);
   if (failures.length > 0) {
     const failSummary = failures.map((f) => `• ${f.platform}: ${f.error}`).join('\n');
