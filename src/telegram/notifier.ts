@@ -10,9 +10,28 @@ import { env } from '../config/env';
 // goes direct exactly like node-fetch did — no behaviour change there.
 // grammy's fetch type is node-fetch's; global fetch is the same shape at
 // runtime (grammy calls it with (url, init) and reads .json()), so cast.
+//
+// BUT grammy attaches an AbortSignal from its bundled abort-controller
+// shim, and Node 24's undici fetch brand-checks the signal and throws
+// 'RequestInit: Expected signal ("AbortSignal {}") to be an instance of
+// AbortSignal' — every send fails. This bit on 12 Dec 2026 when the
+// workflow dropped setup-node (Node 22 → system Node 24) to stop the
+// approval-card drip: 3 high-score alerts were lost that day while runs
+// reported success. Convert the shim signal to a native one, linked so
+// grammy's timeout abort still cancels the request.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+const fetchWithNativeSignal = (url: any, init: any = {}) => {
+  const { signal, ...rest } = init;
+  if (!signal) return fetch(url, rest);
+  const controller = new AbortController();
+  if (signal.aborted) controller.abort();
+  else signal.addEventListener?.('abort', () => controller.abort(), { once: true });
+  return fetch(url, { ...rest, signal: controller.signal });
+};
+
 const bot = new Bot(env.TELEGRAM_BOT_TOKEN, {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  client: { fetch: fetch as any },
+  client: { fetch: fetchWithNativeSignal as any },
 });
 
 const sleep = (ms: number) => new Promise((res) => setTimeout(res, ms));
