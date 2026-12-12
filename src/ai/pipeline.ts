@@ -29,7 +29,8 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
 
   if (!jobs || jobs.length === 0) {
     console.log('No new jobs to analyze.');
-    return { analyzed: 0, highScore: 0 };
+    const recovered = await recoverLostAlerts();
+    return { analyzed: 0, highScore: recovered };
   }
 
   console.log(`Processing ${jobs.length} new jobs...\n`);
@@ -104,6 +105,7 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
         const delivered = await sendHighScoreAlert(job, result);
         if (delivered) {
           highScore++;
+          await markAlerted(job.id);
         } else {
           console.error(`  [${job.platform}] ALERT FAILED for job #${job.id} (score ${result.score}) — alert lost, job stays 'analyzed'`);
         }
@@ -121,8 +123,72 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
     }
   }
 
-  console.log(`\n✅ Analyzed: ${analyzed} | High-score alerts: ${highScore}`);
-  return { analyzed, highScore };
+  const recovered = await recoverLostAlerts();
+  console.log(`\n✅ Analyzed: ${analyzed} | High-score alerts: ${highScore + recovered}`);
+  return { analyzed, highScore: highScore + recovered };
+}
+
+async function markAlerted(jobId: string): Promise<void> {
+  const { error } = await supabase
+    .from('scraped_jobs')
+    .update({ status: 'alerted', updated_at: new Date().toISOString() })
+    .eq('id', jobId);
+  if (error) console.error(`markAlerted failed for ${jobId}:`, error.message);
+}
+
+/**
+ * Re-alert sweep: a high-score job whose Telegram send failed stays
+ * 'analyzed' and was never retried — alerts were lost this way on
+ * 10 Dec 2026 (EPROTO) and again 12 Dec 2026 (Node 24 AbortSignal),
+ * 3 jobs each time, while runs reported success. Delivered alerts now
+ * move the job to 'alerted'; anything still 'analyzed' with a high
+ * score from the last 24h gets its alert (re)sent here. Jobs delivered
+ * before this marker existed may re-alert once; card triage dedupes
+ * by topic registry, so no duplicate cards.
+ */
+async function recoverLostAlerts(): Promise<number> {
+  const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+  const { data: lost, error } = await supabase
+    .from('scraped_jobs')
+    .select('id, title, description, platform, budget, url, external_id, proposals_count, client_hiring_rate, client_notes, execution_time, ai_score, ai_project_type, ai_tech_stack, ai_client_pain_points, ai_budget_suitability, ai_estimated_effort, ai_summary_ar, ai_recommended_sales_angle, ai_lead_score_warning')
+    .eq('status', 'analyzed')
+    .gte('ai_score', agentConfig.scoring.highScoreThreshold)
+    .gte('ai_analyzed_at', since)
+    .limit(20);
+
+  if (error) {
+    console.error('Lost-alert sweep fetch error:', error.message);
+    return 0;
+  }
+  if (!lost || lost.length === 0) return 0;
+
+  console.log(`\n♻️ Lost-alert sweep: ${lost.length} high-score job(s) without a delivered alert`);
+  let recovered = 0;
+  for (const job of lost) {
+    const parse = (v: any): string[] => {
+      try { const p = JSON.parse(v || '[]'); return Array.isArray(p) ? p : []; } catch { return []; }
+    };
+    const delivered = await sendHighScoreAlert(job as any, {
+      score: job.ai_score,
+      project_type: job.ai_project_type || 'غير محدد',
+      tech_stack: parse(job.ai_tech_stack),
+      client_pain_points: parse(job.ai_client_pain_points),
+      budget_suitability: job.ai_budget_suitability || '',
+      estimated_effort: job.ai_estimated_effort || 'غير محدد',
+      summary_ar: job.ai_summary_ar || '',
+      recommended_sales_angle: job.ai_recommended_sales_angle || '',
+      lead_score_warning: job.ai_lead_score_warning || undefined,
+    });
+    if (delivered) {
+      recovered++;
+      await markAlerted(job.id);
+      console.log(`  ♻️ Recovered alert: ${job.title?.slice(0, 80)}`);
+    } else {
+      console.error(`  ♻️ Recovery send FAILED, will retry next cycle: ${job.title?.slice(0, 80)}`);
+    }
+    await sleep(2000);
+  }
+  return recovered;
 }
 
 async function sendHighScoreAlert(
