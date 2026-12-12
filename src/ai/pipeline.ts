@@ -20,10 +20,12 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
     .from('scraped_jobs')
     .select('id, title, description, platform, budget, url, external_id, proposals_count, client_hiring_rate, client_notes, execution_time')
     .eq('status', 'new')
+    .order('created_at', { ascending: false })
     .limit(agentConfig.pipeline.batchSize);
 
   if (error) {
     console.error('Pipeline fetch error:', error.message);
+    await notifyTelegram(`🚨 *King pipeline broken*\nCould not fetch new jobs: ${error.message}`).catch(() => {});
     return { analyzed: 0, highScore: 0 };
   }
 
@@ -37,6 +39,7 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
 
   let analyzed = 0;
   let highScore = 0;
+  let analysisFailures = 0;
 
   for (const job of jobs) {
     // NOTE: no per-job dedup query here — external_id has a unique
@@ -116,11 +119,29 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
 
     } catch (err: any) {
       if (err instanceof AllModelsExhaustedError) {
+        analysisFailures++;
         console.error(`  [AI] All models rate-limited, skipping this project.`);
         continue;
       }
+      if (String(err.message).includes('empty title and empty description')) {
+        // Nothing to judge — close it out instead of retrying every cycle
+        // forever (it stayed 'new' and burned a batch slot each pull).
+        await supabase.from('scraped_jobs').update({
+          ai_score: 0, ai_is_relevant: false, status: 'analyzed',
+          ai_analyzed_at: new Date().toISOString(), updated_at: new Date().toISOString(),
+        }).eq('id', job.id);
+        console.log(`  [${job.platform}] Empty title+description — closed as irrelevant`);
+        continue;
+      }
+      analysisFailures++;
       console.error(`  [${job.platform}] Analysis failed: ${displayTitle} — ${err.message}`);
     }
+  }
+
+  if (analysisFailures > 0 && analyzed === 0) {
+    await notifyTelegram(`🚨 *King analysis broken*\n${analysisFailures} job(s) failed analysis, 0 analyzed this cycle. No new cards until this is fixed.`).catch(() => {});
+  } else if (analysisFailures >= 10) {
+    await notifyTelegram(`⚠️ *King analysis degraded*\n${analysisFailures} failures vs ${analyzed} analyzed this cycle.`).catch(() => {});
   }
 
   const recovered = await recoverLostAlerts();
@@ -237,7 +258,7 @@ async function sendHighScoreAlert(
     lines.push(`*النهج المقترح:* ${analysis.recommended_sales_angle}`);
   }
 
-  lines.push(``, `📌 *العرض النهائي:* يجهزه إنستنكت بعد تحليل ناصر`);
+  lines.push(``, `📌 *العرض النهائي:* يجهزه ناصر ويراجعه إنستنكت`);
 
   if (job.client_notes) {
     lines.push(``, `📌 *ملاحظات العميل:* ${job.client_notes.slice(0, 200)}`);
