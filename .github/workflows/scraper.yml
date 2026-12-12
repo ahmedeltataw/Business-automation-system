@@ -20,37 +20,24 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: 22
-
+      # No setup-node / actions-cache on the self-hosted runner (12 Dec 2026):
+      # Node 24 is already on the VM and Playwright browsers persist in
+      # ~/.cache/ms-playwright. Both actions download from rotating GitHub
+      # storage hosts (productionresultssa*.blob.core.windows.net,
+      # copilot-proxy.githubusercontent.com), and every new host fires a
+      # Muse approval card for Ahmed — the card drip. The cache also never
+      # exact-hit, so each run re-downloaded ~594 MB for nothing.
       - name: Install dependencies
         run: npm ci
 
       - name: Build TypeScript
         run: npx tsc
 
-      - name: Cache Playwright browsers
-        uses: actions/cache@v4
-        id: playwright-cache
-        with:
-          path: ~/.cache/ms-playwright
-          key: ${{ runner.os }}-playwright-${{ hashFiles('package-lock.json') }}
-          restore-keys: |
-            ${{ runner.os }}-playwright-
-
-      - name: Install Playwright Chromium
-        if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install chromium
-
-      - name: Install Playwright system deps
-        # Self-hosted king-scraper-vm only: system deps are already present
-        # (Chromium launches fine) and install-deps needs sudo, which this
-        # container forbids ("no new privileges" flag) — run 48637246946
-        # died here. GitHub-hosted runners still get the deps step.
-        if: steps.playwright-cache.outputs.cache-hit != 'true' && runner.environment != 'self-hosted'
-        run: npx playwright install-deps chromium
+      - name: Install Playwright Chromium (only if missing locally)
+        run: |
+          if ! ls ~/.cache/ms-playwright/ 2>/dev/null | grep -q '^chromium-'; then
+            npx playwright install chromium
+          fi
 
       - name: Run full scraper + AI analysis cycle
         env:
