@@ -17,30 +17,37 @@ jobs:
     timeout-minutes: 30
 
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      # No setup-node / actions-cache on the self-hosted runner (12 Dec 2026):
-      # Node 24 is already on the VM and Playwright browsers persist in
-      # ~/.cache/ms-playwright. Both actions download from rotating GitHub
-      # storage hosts (productionresultssa*.blob.core.windows.net,
-      # copilot-proxy.githubusercontent.com), and every new host fires a
-      # Muse approval card for Ahmed — the card drip. The cache also never
-      # exact-hit, so each run re-downloaded ~594 MB for nothing.
-      - name: Install dependencies
-        run: npm ci
-
-      - name: Build TypeScript
-        run: npx tsc
-
-      - name: Install Playwright Chromium (only if missing locally)
+      # NO actions/* steps at all (12 Dec 2026, Ahmed approved local run):
+      # actions/checkout downloads from rotating GitHub storage hosts and
+      # every new host fires a Muse approval card. The repo lives on this
+      # VM as a hatch-owned clone — git pull (fixed github.com host), reuse
+      # node_modules unless the lockfile changed, build, run. Secrets still
+      # come from GitHub.
+      - name: Pull latest code (local clone, no action downloads)
+        env:
+          HOME: /home/hatch
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: /home/hatch/workspace/king-runner-repo
         run: |
+          cd ~/workspace/king-runner-repo
+          git fetch origin main
+          git reset --hard origin/main
+          LOCK_HASH=$(sha256sum package-lock.json | cut -d' ' -f1)
+          if [ ! -d node_modules ] || [ "$(cat node_modules/.lock-hash 2>/dev/null)" != "$LOCK_HASH" ]; then
+            npm ci
+            echo "$LOCK_HASH" > node_modules/.lock-hash
+          else
+            echo "node_modules current - skipping npm ci"
+          fi
+          npx tsc
           if ! ls ~/.cache/ms-playwright/ 2>/dev/null | grep -q '^chromium-'; then
             npx playwright install chromium
           fi
 
       - name: Run full scraper + AI analysis cycle
         env:
+          HOME: /home/hatch
           # Self-hosted king-scraper-vm only: Chromium on this VM cannot
           # talk to the egress proxy directly (CONNECT tunnel fails); it
           # must go through the local forwarder 127.0.0.1:3129 (see
@@ -73,4 +80,6 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           XINGCHI_API_KEY: ${{ secrets.XINGCHI_API_KEY }}
-        run: node dist/scrapers/run.js
+        run: |
+          cd ~/workspace/king-runner-repo
+          node dist/scrapers/run.js
