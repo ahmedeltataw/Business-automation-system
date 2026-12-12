@@ -24,6 +24,11 @@ jobs:
       # (fixed github.com host), reuse node_modules unless the lockfile
       # changed, build, run. Secrets still come from GitHub.
       - name: Pull latest code (local repo, no action downloads)
+        env:
+          HOME: /home/hatch
+          GIT_CONFIG_COUNT: '1'
+          GIT_CONFIG_KEY_0: safe.directory
+          GIT_CONFIG_VALUE_0: /home/hatch/workspace/business-automation-system
         run: |
           cd ~/workspace/business-automation-system
           git fetch origin main
@@ -42,6 +47,7 @@ jobs:
 
       - name: Run full scraper + AI analysis cycle
         env:
+          HOME: /home/hatch
           http_proxy: http://127.0.0.1:3129
           https_proxy: http://127.0.0.1:3129
           all_proxy: http://127.0.0.1:3129
