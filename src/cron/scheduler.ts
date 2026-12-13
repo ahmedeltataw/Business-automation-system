@@ -44,8 +44,12 @@ async function acquireLock(): Promise<boolean> {
     .single();
 
   if (error) {
-    // A DB error is NOT "another run holds the lock" — returning false here
-    // skipped the whole cycle and exited green (silent no-cards failure).
+    // PGRST116 = update matched 0 rows = lock held by another (possibly dead)
+    // run and not yet stale. That is a skip, not a failure: throwing here
+    // turned every held-lock pull red and emailed the owner (13 Dec 2026).
+    if (error.code === 'PGRST116') return false;
+    // Any other DB error is NOT "another run holds the lock" — returning
+    // false there skipped the whole cycle and exited green (silent failure).
     throw new Error(`Lock acquire DB error: ${error.message}`);
   }
 
