@@ -64,8 +64,25 @@ export async function refreshSession(platform: string, currentCookies: any): Pro
 
     if (!isLoggedIn) {
       await notifyTelegram(
-        `⚠️ *Mostaql Session Expired*\nFalling back to public guest scraping mode...`
+        `⚠️ *${platform.charAt(0).toUpperCase() + platform.slice(1)} Session Expired*\nFalling back to public guest scraping mode...`
       );
+      // Throttle (13 Dec 2026): clear the dead cookies and bump
+      // last_refresh_at so ensureSession returns [] silently (guest mode)
+      // instead of retrying + re-notifying on EVERY pull. The refresh is
+      // retried once per expiry window; fresh cookies seeded into
+      // browser_sessions resume the normal flow immediately.
+      const { error: clearError } = await supabase.from('browser_sessions').upsert(
+        {
+          platform,
+          session_cookies: [],
+          last_refresh_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+        { onConflict: 'platform' }
+      );
+      if (clearError) {
+        console.error(`Failed to clear expired session for ${platform}:`, clearError.message);
+      }
       return [];
     }
 
