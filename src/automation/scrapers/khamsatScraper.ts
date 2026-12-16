@@ -66,11 +66,11 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
       const items: any[] = [];
       const allText = document.body.innerText.toLowerCase();
       const isTargetSection = sections.some((s) => allText.includes(s.toLowerCase()));
-      const rows = document.querySelectorAll('tr.forum_post');
+      const rows = document.querySelectorAll('li.row-item');
 
       rows.forEach((row) => {
-        const titleLink = row.querySelector('h3.details-head a');
-        const clientEl = row.querySelector('.details-list li:first-child a.user');
+        const titleLink = row.querySelector('h3.topic-title a');
+        const clientEl = row.querySelector('a.user-link');
 
         const href = titleLink?.getAttribute('href') ?? '';
 
@@ -147,7 +147,7 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
           const count = commentsMatch ? parseInt(commentsMatch[1], 10) : 0;
 
           // Check first 2-3 comments for author's own notes
-          const postTitleEl = document.querySelector('h3.details-head a') as HTMLElement | null;
+          const postTitleEl = document.querySelector('h3.topic-title a, h1') as HTMLElement | null;
           const authorName = postTitleEl?.textContent?.trim() ?? '';
           const commentEls = document.querySelectorAll('.comment-content, .comment_body, .post-comment');
           let authorNote = '';
