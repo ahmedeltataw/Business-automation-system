@@ -5,6 +5,11 @@ on:
     # Every 2 hours at minute 17 (staggered to avoid edge-hour congestion)
     - cron: '17 */2 * * *'
   workflow_dispatch:
+    inputs:
+      force_unlock:
+        description: 'Release scheduler_lock held by a verified-dead run before cycling'
+        type: boolean
+        default: false
 
 jobs:
   scrape-and-analyze:
@@ -68,6 +73,7 @@ jobs:
           # EPROTO "wrong version number" (run 48640572999 lost 2 score-5
           # alerts this way). Proven by direct test on the runner's node.
           NODE_USE_ENV_PROXY: '1'
+          FORCE_UNLOCK: ${{ inputs.force_unlock }}
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
