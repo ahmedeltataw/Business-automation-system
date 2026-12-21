@@ -85,7 +85,7 @@ export const agentConfig = {
   scheduler: {
     cronEvery15Min: '*/15 * * * *',
     cronMidnight: '0 0 * * *',
-    lockTimeoutMinutes: 45, // a full analysis batch can exceed 15 min; stale-release must not allow overlapping cycles
+    lockTimeoutMinutes: 8, // holder heartbeats last_run_start every 60s (scheduler.ts); a lock untouched for 8 min is a dead holder (VM replacement) and is stolen — was 45 with no heartbeat, which blocked cycles after every mid-run kill (21 Dec 2026)
   },
 
   scrapers: {
