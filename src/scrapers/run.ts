@@ -12,7 +12,7 @@ async function main() {
   // Never set this on a scheduled run.
   if (process.env.FORCE_UNLOCK === 'true') {
     console.log('[Scheduler] FORCE_UNLOCK=true — releasing lock held by a verified-dead run.');
-    await releaseLock('force_released_dead_run');
+    await releaseLock('force_released_dead_run', true);
   }
   await runFullCycle();
   console.log('\n=== Cycle complete. Exiting. ===');
