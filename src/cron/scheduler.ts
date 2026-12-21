@@ -10,6 +10,39 @@ import { agentConfig } from '../config/agentConfig';
 
 const { cronEvery15Min: CRON_EVERY_15_MIN, cronMidnight: CRON_MIDNIGHT, lockTimeoutMinutes: LOCK_TIMEOUT_MINUTES } = agentConfig.scheduler;
 
+// Unique holder token so heartbeat/release only ever touch OUR lock row,
+// and a dead holder is identifiable (run id) in the table.
+const LOCK_TOKEN = `pid-${process.pid}-run-${process.env.GITHUB_RUN_ID ?? 'local'}-${Date.now()}`;
+let heartbeatTimer: NodeJS.Timeout | null = null;
+
+// While a cycle holds the lock, touch last_run_start every minute. The
+// stale check reads last_run_start, so a LIVE cycle (analysis batches can
+// exceed 15 min) never looks stale, while a holder killed mid-cycle (VM
+// replacement, 21 Dec 2026 x3) stops touching and its lock is stolen
+// after LOCK_TIMEOUT_MINUTES instead of blocking cycles for 45 min.
+function startLockHeartbeat(): void {
+  stopLockHeartbeat();
+  heartbeatTimer = setInterval(() => {
+    supabase
+      .from('scheduler_lock')
+      .update({ last_run_start: new Date().toISOString() })
+      .eq('id', 'main')
+      .eq('is_running', true)
+      .eq('locked_by', LOCK_TOKEN)
+      .then(({ error }) => {
+        if (error) console.error(`[Scheduler] Lock heartbeat error: ${error.message}`);
+      });
+  }, 60_000);
+  heartbeatTimer.unref?.();
+}
+
+function stopLockHeartbeat(): void {
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+}
+
 async function acquireLock(): Promise<boolean> {
   const staleCutoff = new Date(Date.now() - LOCK_TIMEOUT_MINUTES * 60 * 1000).toISOString();
 
@@ -36,7 +69,7 @@ async function acquireLock(): Promise<boolean> {
       is_running: true,
       last_run_start: new Date().toISOString(),
       last_run_status: 'running',
-      locked_by: `pid-${process.pid}`,
+      locked_by: LOCK_TOKEN,
     })
     .eq('id', 'main')
     .eq('is_running', false)
@@ -56,8 +89,12 @@ async function acquireLock(): Promise<boolean> {
   return data !== null;
 }
 
-export async function releaseLock(status: string): Promise<void> {
-  await supabase
+// Releases the lock. By default only OUR lock (locked_by = LOCK_TOKEN),
+// so a slow cycle can never release a lock another run stole. force=true
+// is the verified-dead-holder escape hatch (force_unlock dispatch).
+export async function releaseLock(status: string, force = false): Promise<void> {
+  stopLockHeartbeat();
+  let query = supabase
     .from('scheduler_lock')
     .update({
       is_running: false,
@@ -65,6 +102,8 @@ export async function releaseLock(status: string): Promise<void> {
       last_run_status: status,
     })
     .eq('id', 'main');
+  if (!force) query = query.eq('locked_by', LOCK_TOKEN);
+  await query;
 }
 
 async function logSystemEvent(type: string, summary: string, details?: Record<string, unknown>): Promise<void> {
@@ -102,6 +141,7 @@ async function runFullCycle(): Promise<void> {
     return;
   }
 
+  startLockHeartbeat();
   const startTime = Date.now();
   console.log(`\n${'='.repeat(50)}`);
   console.log(`[Scheduler] Cycle started at ${new Date().toISOString()}`);
