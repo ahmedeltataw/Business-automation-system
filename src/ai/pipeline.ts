@@ -2,6 +2,7 @@ import { supabase } from '../config/db';
 import { aiRouter, AllModelsExhaustedError, JobMetadata } from './router';
 import { notifyTelegram } from '../telegram/notifier';
 import { agentConfig } from '../config/agentConfig';
+import { isTitleDuplicate } from '../automation/scrapers/persistJobs';
 
 const PLATFORM_ICONS: Record<string, string> = {
   mostaql: '🟢 مستقل',
@@ -18,7 +19,7 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
 
   const { data: jobs, error } = await supabase
     .from('scraped_jobs')
-    .select('id, title, description, platform, budget, url, external_id, proposals_count, client_hiring_rate, client_notes, execution_time')
+    .select('id, title, description, platform, budget, url, external_id, proposals_count, client_hiring_rate, client_notes, execution_time, client_name')
     .eq('status', 'new')
     .order('created_at', { ascending: false })
     .limit(agentConfig.pipeline.batchSize);
@@ -100,6 +101,16 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
       console.log(`  [${job.platform}] Score ${result.score}/5 | ${displayTitle}`);
 
       if (result.score >= agentConfig.scoring.highScoreThreshold) {
+        // Platform re-ID guard (22 Dec 2026): a duplicate row inserted
+        // before the title dedupe existed must not re-alert a job King
+        // already alerted (archived) under its old id.
+        const dupOf = await findAlertedTitleDuplicate(job as any);
+        if (dupOf) {
+          console.log(`  [${job.platform}] Duplicate-by-title alert suppressed: ${job.external_id} already alerted as ${dupOf}`);
+          await markAlerted(job.id);
+          await sleep(3000);
+          continue;
+        }
         // Count only DELIVERED alerts: on 9 Dec 2026 (run 48334907793) all
         // Telegram sends in a cycle failed with ECONNRESET/ETIMEDOUT and
         // the old code counted 3 alerts that never arrived. A failed send
@@ -149,6 +160,45 @@ export async function runAnalysisPipeline(): Promise<{ analyzed: number; highSco
   return { analyzed, highScore: highScore + recovered };
 }
 
+/**
+ * Returns the external_id of an already-alerted (archived) same-platform
+ * row with a matching normalized title, or null. Covers duplicate rows
+ * created by a platform re-ID (Khamsat /requests/<612xxx>, 22 Dec 2026)
+ * before persist-time title dedupe existed. On query error returns null
+ * (alert proceeds — a possible duplicate beats a lost alert here, and
+ * card triage dedupes by title as the last line).
+ */
+async function findAlertedTitleDuplicate(job: {
+  platform: string; title?: string; client_name?: string; external_id?: string;
+}): Promise<string | null> {
+  if (!job.title) return null;
+  const { data, error } = await supabase
+    .from('scraped_jobs')
+    .select('external_id, title, client_name')
+    .eq('platform', job.platform)
+    .eq('status', 'archived')
+    .order('created_at', { ascending: false })
+    .limit(1000);
+  if (error) {
+    console.error(`Title-duplicate alert check failed: ${error.message}`);
+    return null;
+  }
+  let candidates: any[] = data || [];
+  // Exact-title rows regardless of age (recent-1000 window above only
+  // catches normalized variants).
+  const { data: exact, error: exactErr } = await supabase
+    .from('scraped_jobs')
+    .select('external_id, title, client_name')
+    .eq('platform', job.platform)
+    .eq('status', 'archived')
+    .eq('title', job.title);
+  if (!exactErr && exact) candidates = candidates.concat(exact);
+  const match = candidates.find(
+    (c: any) => c.external_id !== job.external_id && isTitleDuplicate(job.title, job.client_name, c)
+  );
+  return match ? String((match as any).external_id) : null;
+}
+
 async function markAlerted(jobId: string): Promise<void> {
   const { error } = await supabase
     .from('scraped_jobs')
@@ -175,7 +225,7 @@ async function recoverLostAlerts(): Promise<number> {
   const since = new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
   const { data: lost, error } = await supabase
     .from('scraped_jobs')
-    .select('id, title, description, platform, budget, url, external_id, proposals_count, client_hiring_rate, client_notes, execution_time, ai_score, ai_project_type, ai_tech_stack, ai_client_pain_points, ai_budget_suitability, ai_estimated_effort, ai_summary_ar, ai_recommended_sales_angle, ai_lead_score_warning')
+    .select('id, title, description, platform, budget, url, external_id, proposals_count, client_hiring_rate, client_notes, execution_time, ai_score, ai_project_type, ai_tech_stack, ai_client_pain_points, ai_budget_suitability, ai_estimated_effort, ai_summary_ar, ai_recommended_sales_angle, ai_lead_score_warning, client_name')
     .eq('status', 'analyzed')
     .gte('ai_score', agentConfig.scoring.highScoreThreshold)
     .gte('ai_analyzed_at', since)
@@ -190,6 +240,14 @@ async function recoverLostAlerts(): Promise<number> {
   console.log(`\n♻️ Lost-alert sweep: ${lost.length} high-score job(s) without a delivered alert`);
   let recovered = 0;
   for (const job of lost) {
+    // Same re-ID guard as the main alert path: never re-send an alert for
+    // a title King already alerted under a different external_id.
+    const dupOf = await findAlertedTitleDuplicate(job as any);
+    if (dupOf) {
+      console.log(`  ♻️ Duplicate-by-title sweep alert suppressed: ${job.external_id} already alerted as ${dupOf}`);
+      await markAlerted(job.id);
+      continue;
+    }
     const parse = (v: any): string[] => {
       try { const p = JSON.parse(v || '[]'); return Array.isArray(p) ? p : []; } catch { return []; }
     };
