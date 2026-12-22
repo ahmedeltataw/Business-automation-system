@@ -169,18 +169,21 @@ export async function insertNewJobsOnly(
   type TitleCandidate = { external_id?: unknown; title?: unknown; client_name?: unknown; status?: unknown };
   const titleCandidates: TitleCandidate[] = [];
   if (titles.length > 0) {
-    const { data: byTitle, error: titleErr } = await supabase
-      .from('scraped_jobs')
-      .select('external_id, title, client_name, status')
-      .eq('platform', platform)
-      .in('title', titles);
-    if (titleErr) {
-      console.error(
-        `[${platform}] Title seen-check failed (${titleErr.message}) — inserting nothing; jobs will be re-scraped next cycle`
-      );
-      return { inserted: 0, skipped: rows.length };
+    // Chunked: one .in() with ~40 Arabic titles makes a huge GET URL and
+    // the fetch fails outright (run 51164534254). A failed chunk is not
+    // fatal — the recent-rows check below still guards normalized titles.
+    for (let i = 0; i < titles.length; i += 5) {
+      const { data: byTitle, error: titleErr } = await supabase
+        .from('scraped_jobs')
+        .select('external_id, title, client_name, status')
+        .eq('platform', platform)
+        .in('title', titles.slice(i, i + 5));
+      if (titleErr) {
+        console.error(`[${platform}] Exact-title chunk check failed (${titleErr.message}) — relying on recent-rows check`);
+        continue;
+      }
+      titleCandidates.push(...((byTitle || []) as TitleCandidate[]));
     }
-    titleCandidates.push(...((byTitle || []) as TitleCandidate[]));
 
     const { data: recent, error: recentErr } = await supabase
       .from('scraped_jobs')
