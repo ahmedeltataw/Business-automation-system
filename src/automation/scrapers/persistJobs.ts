@@ -35,6 +35,43 @@ import { supabase } from '../../config/db';
 // slug can change when a client edits the title, and the numeric id in
 // the path is what identifies the job (the external_id check covers the
 // cases where even the slug differs).
+/**
+ * Title identity for platform re-IDs (22 Dec 2026): Khamsat moved requests
+ * to /requests/<612xxx>-<slug>, so already-carded jobs (802628, 802612)
+ * re-alerted under brand-new external_ids and URLs — both identity keys
+ * above missed them. A normalized-title match on the same platform is the
+ * third key. Guarded against suppressing genuinely new jobs: the title
+ * must be reasonably specific (>= 15 normalized chars, so generic titles
+ * like "مصمم واجهة موقع" never match) and, when both sides name a client,
+ * the clients must agree.
+ */
+export function normalizeJobTitle(raw: unknown): string {
+  const s = typeof raw === 'string' ? raw : '';
+  return s
+    .normalize('NFKC')
+    .toLowerCase()
+    .replace(/[ً-ٰٟـ]/g, '') // Arabic diacritics + tatweel
+    .replace(/[إأآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/[^\p{L}\p{N}]+/gu, ' ')
+    .trim()
+    .replace(/\s+/g, ' ');
+}
+
+export function isTitleDuplicate(
+  title: unknown,
+  clientName: unknown,
+  candidate: { title?: unknown; client_name?: unknown }
+): boolean {
+  const norm = normalizeJobTitle(title);
+  if (norm.length < 15) return false;
+  if (norm !== normalizeJobTitle(candidate.title)) return false;
+  const client = normalizeJobTitle(clientName);
+  const candClient = normalizeJobTitle(candidate.client_name);
+  return !client || !candClient || client === candClient;
+}
+
 function normalizeUrl(raw: unknown): string {
   const url = typeof raw === 'string' ? raw.trim() : '';
   if (!url) return '';
@@ -71,12 +108,18 @@ export async function insertNewJobsOnly(
       batchDupes++;
       continue;
     }
+    // Same job twice in one batch under two ids (re-ID transition overlap).
+    if (deduped.some((kept) => isTitleDuplicate(row.title, row.client_name, kept as { title?: unknown; client_name?: unknown }))) {
+      batchDupes++;
+      console.log(`[${platform}] Duplicate-by-title suppressed inside batch: ${id} "${String(row.title ?? '').slice(0, 80)}"`);
+      continue;
+    }
     if (id) seenInBatchIds.add(id);
     if (url) seenInBatchUrls.add(url);
     deduped.push(row);
   }
   if (batchDupes > 0) {
-    console.log(`[${platform}] Dropped ${batchDupes} duplicate(s) inside this batch (same external_id or URL)`);
+    console.log(`[${platform}] Dropped ${batchDupes} duplicate(s) inside this batch (same external_id, URL, or title)`);
   }
 
   const ids = deduped
@@ -117,11 +160,59 @@ export async function insertNewJobsOnly(
     (existingByUrl || []).forEach((r) => seenUrls.add(normalizeUrl(r.url)));
   }
 
-  const fresh = deduped.filter(
-    (r) =>
-      !seenIds.has(r.external_id as string) &&
-      !seenUrls.has(normalizeUrl(r.url))
-  );
+  // Title seen-check (platform re-ID guard, 22 Dec 2026): candidates are
+  // rows with an exactly-matching title plus the platform's 1000 most
+  // recent rows (catches punctuation/diacritic variants via normalized
+  // comparison). Any status counts — new/analyzed/archived all mean King
+  // already has this job. On query failure insert nothing, same as above.
+  const titles = [...new Set(deduped.map((r) => (typeof r.title === 'string' ? r.title : '')).filter(Boolean))];
+  type TitleCandidate = { external_id?: unknown; title?: unknown; client_name?: unknown; status?: unknown };
+  const titleCandidates: TitleCandidate[] = [];
+  if (titles.length > 0) {
+    const { data: byTitle, error: titleErr } = await supabase
+      .from('scraped_jobs')
+      .select('external_id, title, client_name, status')
+      .eq('platform', platform)
+      .in('title', titles);
+    if (titleErr) {
+      console.error(
+        `[${platform}] Title seen-check failed (${titleErr.message}) — inserting nothing; jobs will be re-scraped next cycle`
+      );
+      return { inserted: 0, skipped: rows.length };
+    }
+    titleCandidates.push(...((byTitle || []) as TitleCandidate[]));
+
+    const { data: recent, error: recentErr } = await supabase
+      .from('scraped_jobs')
+      .select('external_id, title, client_name, status')
+      .eq('platform', platform)
+      .order('created_at', { ascending: false })
+      .limit(1000);
+    if (recentErr) {
+      console.error(
+        `[${platform}] Recent-rows title check failed (${recentErr.message}) — inserting nothing; jobs will be re-scraped next cycle`
+      );
+      return { inserted: 0, skipped: rows.length };
+    }
+    titleCandidates.push(...((recent || []) as TitleCandidate[]));
+  }
+
+  const fresh = deduped.filter((r) => {
+    if (seenIds.has(r.external_id as string)) return false;
+    if (seenUrls.has(normalizeUrl(r.url))) return false;
+    const match = titleCandidates.find(
+      (c) =>
+        c.external_id !== r.external_id &&
+        isTitleDuplicate(r.title, r.client_name, c)
+    );
+    if (match) {
+      console.log(
+        `[${platform}] Duplicate-by-title suppressed: ${String(r.external_id)} "${String(r.title ?? '').slice(0, 80)}" matches existing ${String(match.external_id)} (status ${String(match.status ?? '?')}) — not re-alerting`
+      );
+      return false;
+    }
+    return true;
+  });
   if (fresh.length === 0) {
     console.log(`[${platform}] All ${rows.length} jobs already seen — nothing to insert`);
     return { inserted: 0, skipped: rows.length };
