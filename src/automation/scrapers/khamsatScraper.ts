@@ -58,7 +58,7 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
       return [];
     }
 
-    const rawRequests = await page.evaluate((sections) => {
+    const listing = await page.evaluate((sections) => {
       // A null body means the page never committed a document (blocked /
       // failed navigation) — say so plainly instead of crashing on a
       // cryptic "Cannot read properties of null (reading 'innerText')".
@@ -67,14 +67,18 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
       const allText = document.body.innerText.toLowerCase();
       const isTargetSection = sections.some((s) => allText.includes(s.toLowerCase()));
       const rows = document.querySelectorAll('li.row-item');
+      const sampleHrefs: string[] = [];
 
       rows.forEach((row) => {
         const titleLink = row.querySelector('h3.topic-title a');
         const clientEl = row.querySelector('a.user-link');
 
         const href = titleLink?.getAttribute('href') ?? '';
+        if (sampleHrefs.length < 3 && href) sampleHrefs.push(href);
 
-        if (!href.startsWith('/community/requests/')) return;
+        // Khamsat moved requests /community/requests/<id> -> /requests/<id>
+        // (22 Dec 2026); the old prefix filter silently dropped every row.
+        if (!/^\/(community\/)?requests\/\d+/.test(href)) return;
 
         const title = titleLink?.textContent?.trim() ?? '';
         const clientName = clientEl?.textContent?.trim() ?? '';
@@ -95,8 +99,16 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
         });
       });
 
-      return items;
+      return { items, rowsSeen: rows.length, sampleHrefs };
     }, TARGET_SECTIONS);
+
+    const rawRequests = listing.items;
+    // Never let a layout/URL change fail silently as "0 items" again:
+    // log what the listing actually contained (22 Dec 2026 zero-scrape).
+    console.log(`  [khamsat] listing ${page.url()}: rows=${listing.rowsSeen} kept=${rawRequests.length}`);
+    if (listing.rowsSeen > 0 && rawRequests.length === 0) {
+      console.error(`  [khamsat] WARNING: ${listing.rowsSeen} rows seen but 0 kept — href filter/selector drift? sample hrefs: ${listing.sampleHrefs.join(' | ')}`);
+    }
 
     for (const raw of rawRequests) {
       const fullUrl = raw.url
@@ -141,9 +153,10 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
         await page.goto(r.url, { waitUntil: 'domcontentloaded', timeout: agentConfig.scrapers.navTimeout });
         await humanDelay(1000, 2000);
         const enriched = await page.evaluate(() => {
-          // Extract comments count from header text like "التعليقات (X)"
+          // Extract proposals count from header text like "العروض (X)"
+          // (was "التعليقات (X)" before the Dec 2026 requests redesign).
           const headerText = document.body?.innerText ?? '';
-          const commentsMatch = headerText.match(/التعليقات\s*\((\d+)\)/);
+          const commentsMatch = headerText.match(/(?:العروض|التعليقات)\s*\((\d+)\)/);
           const count = commentsMatch ? parseInt(commentsMatch[1], 10) : 0;
 
           // Check first 2-3 comments for author's own notes
