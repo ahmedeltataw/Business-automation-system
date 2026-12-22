@@ -94,7 +94,8 @@ export const agentConfig = {
     maxEnrichPages: 10,
     platforms: {
       mostaql: { baseUrl: 'https://mostaql.com', projectsPath: '/projects', currency: 'USD' },
-      khamsat: { baseUrl: 'https://khamsat.com', projectsPath: '/community/requests', currency: 'USD' },
+      // Khamsat moved requests out of /community (301 -> /requests, 22 Dec 2026).
+      khamsat: { baseUrl: 'https://khamsat.com', projectsPath: '/requests', currency: 'USD' },
       kafil: { baseUrl: 'https://kafil.com', projectsPath: '/projects', currency: 'SAR' },
       bahar: { baseUrl: 'https://bahar.website', projectsPath: '/projects', currency: 'EGP' },
       ureed: { baseUrl: 'https://ureed.com', projectsPath: '/projects', currency: 'USD' },
