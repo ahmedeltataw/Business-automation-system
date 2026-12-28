@@ -1,0 +1,14 @@
+import assert from 'node:assert';
+import { classifyBlock, parseRetryAfterMs, backoffMs } from '../dist/automation/scrapingLayer.js';
+assert.equal(classifyBlock(200,'https://mostaql.com/projects',true),'none');
+assert.equal(classifyBlock(403,'https://x',true),'http_403');
+assert.equal(classifyBlock(429,'https://x',true),'http_429');
+assert.equal(classifyBlock(503,'https://x',true),'http_5xx');
+assert.equal(classifyBlock(200,'https://x/captcha',true),'captcha_or_challenge');
+assert.equal(classifyBlock(200,'https://x',false),'empty_document');
+assert.equal(parseRetryAfterMs('120'),120000);
+assert.equal(parseRetryAfterMs('99999'),3600000);
+assert.equal(parseRetryAfterMs(null),null);
+assert.ok(backoffMs(1,5000,60000,()=>0)===2500);
+assert.ok(backoffMs(3,5000,60000,()=>1)===20000);
+console.log('scraping-layer tests: 10/10 pass');
