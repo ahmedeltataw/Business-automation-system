@@ -1,6 +1,6 @@
 import { insertNewJobsOnly } from './persistJobs';
-import { ensureSession } from '../sessionManager';
-import { createStealthBrowser, gotoListing, humanDelay } from '../browserConfig';
+import { createStealthBrowser, humanDelay } from '../browserConfig';
+import { scrapingEngine, logFetchRows, enrichCacheHit, enrichCacheStore } from '../scrapingLayer';
 import { notifyTelegram } from '../../telegram/notifier';
 import { checkBan } from '../../monitoring/banDetector';
 import { agentConfig } from '../../config/agentConfig';
@@ -35,21 +35,16 @@ const TARGET_SECTIONS = [
 export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
   const requests: KhamsatRequest[] = [];
 
-  let cookies: any[];
-  try {
-    cookies = await ensureSession('khamsat');
-  } catch (err) {
-    console.error('Session fetch failed for khamsat:', err);
-    cookies = [];
-  }
-
+  // Guest scraping only (Phase 1): never Ahmed's logged-in session.
   const { browser, page } = await createStealthBrowser(true);
 
   try {
-    await page.context().addCookies(cookies);
-
     const platform = agentConfig.scrapers.platforms.khamsat;
-    await gotoListing(page, platform.baseUrl + platform.projectsPath, agentConfig.scrapers.navTimeout);
+    const listingFetch = await scrapingEngine.fetchListing(page, platform.baseUrl + platform.projectsPath, agentConfig.scrapers.navTimeout);
+    if (listingFetch.blockSignal !== 'none') {
+      console.error(`[khamsat] listing blocked: ${listingFetch.blockSignal} (HTTP ${listingFetch.status ?? 'n/a'}) — stopping this cycle for the host`);
+      return [];
+    }
     await humanDelay(1000, 2000);
 
     const banResult = await checkBan(page);
@@ -105,7 +100,7 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
     const rawRequests = listing.items;
     // Never let a layout/URL change fail silently as "0 items" again:
     // log what the listing actually contained (22 Dec 2026 zero-scrape).
-    console.log(`  [khamsat] listing ${page.url()}: rows=${listing.rowsSeen} kept=${rawRequests.length}`);
+    logFetchRows('khamsat.com', listing.rowsSeen, rawRequests.length, listing.sampleHrefs);
     if (listing.rowsSeen > 0 && rawRequests.length === 0) {
       console.error(`  [khamsat] WARNING: ${listing.rowsSeen} rows seen but 0 kept — href filter/selector drift? sample hrefs: ${listing.sampleHrefs.join(' | ')}`);
     }
@@ -150,7 +145,9 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
       const r = requests[i];
       if (!r.url) continue;
       try {
-        await page.goto(r.url, { waitUntil: 'domcontentloaded', timeout: agentConfig.scrapers.navTimeout });
+        if (enrichCacheHit(r.url)) continue;
+        await scrapingEngine.fetchDetail(page, r.url, agentConfig.scrapers.navTimeout);
+        enrichCacheStore(r.url);
         await humanDelay(1000, 2000);
         const enriched = await page.evaluate(() => {
           // Extract proposals count from header text like "العروض (X)"
