@@ -1,6 +1,6 @@
 import { insertNewJobsOnly } from './persistJobs';
-import { ensureSession } from '../sessionManager';
-import { createStealthBrowser, gotoListing, humanDelay } from '../browserConfig';
+import { createStealthBrowser, humanDelay } from '../browserConfig';
+import { scrapingEngine, logFetchRows, enrichCacheHit, enrichCacheStore } from '../scrapingLayer';
 import { notifyTelegram } from '../../telegram/notifier';
 import { checkBan } from '../../monitoring/banDetector';
 import { agentConfig } from '../../config/agentConfig';
@@ -25,21 +25,16 @@ export interface MostaqlProject {
 export async function scrapeMostaql(): Promise<MostaqlProject[]> {
   const projects: MostaqlProject[] = [];
 
-  let cookies: any[];
-  try {
-    cookies = await ensureSession('mostaql');
-  } catch (err) {
-    console.error('Session fetch failed for mostaql:', err);
-    cookies = [];
-  }
-
+  // Guest scraping only (Phase 1): never Ahmed's logged-in session.
   const { browser, page } = await createStealthBrowser(true);
 
   try {
-    await page.context().addCookies(cookies);
-
     const platform = agentConfig.scrapers.platforms.mostaql;
-    await gotoListing(page, platform.baseUrl + platform.projectsPath, agentConfig.scrapers.navTimeout);
+    const listingFetch = await scrapingEngine.fetchListing(page, platform.baseUrl + platform.projectsPath, agentConfig.scrapers.navTimeout);
+    if (listingFetch.blockSignal !== 'none') {
+      console.error(`[mostaql] listing blocked: ${listingFetch.blockSignal} (HTTP ${listingFetch.status ?? 'n/a'}) — stopping this cycle for the host`);
+      return [];
+    }
     await humanDelay(1000, 2000);
 
     const banResult = await checkBan(page);
@@ -126,13 +121,17 @@ export async function scrapeMostaql(): Promise<MostaqlProject[]> {
       projects.push(project);
     }
 
+    logFetchRows('mostaql.com', rawProjects.length, projects.length, rawProjects.map((r: any) => r.url).filter(Boolean));
+
     // Enrich top projects with detail-page metadata (execution_time, client_hiring_rate)
     const enrichLimit = Math.min(projects.length, agentConfig.scrapers.maxEnrichPages ?? 10);
     for (let i = 0; i < enrichLimit; i++) {
       const p = projects[i];
       if (!p.url) continue;
       try {
-        await page.goto(p.url, { waitUntil: 'domcontentloaded', timeout: agentConfig.scrapers.navTimeout });
+        if (enrichCacheHit(p.url)) continue;
+        await scrapingEngine.fetchDetail(page, p.url, agentConfig.scrapers.navTimeout);
+        enrichCacheStore(p.url);
         await humanDelay(1000, 2000);
         const enriched = await page.evaluate(() => {
           const sidebarEl = document.querySelector('.project-card');
