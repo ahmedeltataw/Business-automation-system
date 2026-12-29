@@ -114,6 +114,13 @@ class LiteLLMGateway {
 
       try {
         const result = await this.dispatch(model, messages, schema);
+        // Empty/whitespace completion is a provider failure, not a
+        // result: returning it made JSON.parse throw 'Unexpected end of
+        // JSON input' and the job retry forever (mostaql-1301474,
+        // 29 Dec 2026). Fall through to the next model in the chain.
+        if (!result.text || !result.text.trim()) {
+          throw new Error(`${model} returned empty response`);
+        }
         return result;
       } catch (err: any) {
         lastError = err;
