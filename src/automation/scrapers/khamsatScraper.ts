@@ -1,4 +1,5 @@
 import { insertNewJobsOnly } from './persistJobs';
+import { ensureSession } from '../sessionManager';
 import { createStealthBrowser, humanDelay } from '../browserConfig';
 import { scrapingEngine, logFetchRows, enrichCacheHit, enrichCacheStore } from '../scrapingLayer';
 import { notifyTelegram } from '../../telegram/notifier';
@@ -35,17 +36,27 @@ const TARGET_SECTIONS = [
 export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
   const requests: KhamsatRequest[] = [];
 
-  // Guest scraping only (Phase 1): never Ahmed's logged-in session.
+  // Khamsat only (Ahmed, 29 Dec 2026): restore the stored session —
+  // guest /requests redirects to /login. Mostaql stays guest-only.
+  let cookies: any[];
+  try {
+    cookies = await ensureSession('khamsat');
+  } catch (err) {
+    console.error('Session fetch failed for khamsat:', err);
+    cookies = [];
+  }
+  console.log(`[khamsat] stored session cookies: ${cookies.length}`);
+
   const { browser, page } = await createStealthBrowser(true);
 
   try {
+    if (cookies.length > 0) {
+      await page.context().addCookies(cookies);
+    }
     const platform = agentConfig.scrapers.platforms.khamsat;
-    // Lawful guest warm-up: visit the public homepage first so the site
-    // can set its anonymous cookies, then request the listing as a guest.
-    await scrapingEngine.fetchDetail(page, platform.baseUrl + '/', agentConfig.scrapers.navTimeout).catch(() => null);
     const listingFetch = await scrapingEngine.fetchListing(page, platform.baseUrl + platform.projectsPath, agentConfig.scrapers.navTimeout);
     if (listingFetch.blockSignal !== 'none') {
-      console.error(`[khamsat] listing blocked: ${listingFetch.blockSignal} (HTTP ${listingFetch.status ?? 'n/a'}, final ${listingFetch.finalUrl}) — stopping this cycle for the host`);
+      console.error(`[khamsat] listing blocked: ${listingFetch.blockSignal} (HTTP ${listingFetch.status ?? 'n/a'}, final ${listingFetch.finalUrl}, session cookies ${cookies.length}) — stopping this cycle for the host${listingFetch.blockSignal === 'login_wall' ? '; stored session missing/expired, Ahmed login needed' : ''}`);
       return [];
     }
     await humanDelay(1000, 2000);
