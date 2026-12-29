@@ -22,6 +22,7 @@ export type BlockSignal =
   | 'http_429'
   | 'http_5xx'
   | 'captcha_or_challenge'
+  | 'login_wall'
   | 'empty_document'
   | 'network_error'
   | 'circuit_open';
@@ -65,6 +66,12 @@ export function classifyBlock(status: number | null, finalUrl: string, hasBody: 
   if (status === 403) return 'http_403';
   if (status !== null && status >= 500) return 'http_5xx';
   const u = finalUrl.toLowerCase();
+  // Login wall: guest request redirected to a login page (Khamsat
+  // /requests -> /login?back=%2Frequests since Phase 1 removed stored
+  // session cookies, 28 Dec 2026). Site-side access control, not a
+  // transient failure: classify it, stop the cycle for the host, and
+  // never retry/circumvent — restoring a session is owner's decision.
+  try { if (new URL(u).pathname === '/login') return 'login_wall'; } catch {}
   if (CHALLENGE_MARKERS.some((m) => u.includes(m))) return 'captcha_or_challenge';
   if (!hasBody) return 'empty_document';
   return 'none';
