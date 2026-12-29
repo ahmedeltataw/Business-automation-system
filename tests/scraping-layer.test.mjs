@@ -11,4 +11,5 @@ assert.equal(parseRetryAfterMs('99999'),3600000);
 assert.equal(parseRetryAfterMs(null),null);
 assert.ok(backoffMs(1,5000,60000,()=>0)===2500);
 assert.ok(backoffMs(3,5000,60000,()=>1)===20000);
-console.log('scraping-layer tests: 10/10 pass');
+assert.equal(classifyBlock(200,'https://khamsat.com/login?back=%2Frequests',true),'login_wall');
+console.log('scraping-layer tests: 11/11 pass');
