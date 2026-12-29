@@ -40,9 +40,12 @@ export async function scrapeKhamsat(): Promise<KhamsatRequest[]> {
 
   try {
     const platform = agentConfig.scrapers.platforms.khamsat;
+    // Lawful guest warm-up: visit the public homepage first so the site
+    // can set its anonymous cookies, then request the listing as a guest.
+    await scrapingEngine.fetchDetail(page, platform.baseUrl + '/', agentConfig.scrapers.navTimeout).catch(() => null);
     const listingFetch = await scrapingEngine.fetchListing(page, platform.baseUrl + platform.projectsPath, agentConfig.scrapers.navTimeout);
     if (listingFetch.blockSignal !== 'none') {
-      console.error(`[khamsat] listing blocked: ${listingFetch.blockSignal} (HTTP ${listingFetch.status ?? 'n/a'}) — stopping this cycle for the host`);
+      console.error(`[khamsat] listing blocked: ${listingFetch.blockSignal} (HTTP ${listingFetch.status ?? 'n/a'}, final ${listingFetch.finalUrl}) — stopping this cycle for the host`);
       return [];
     }
     await humanDelay(1000, 2000);
