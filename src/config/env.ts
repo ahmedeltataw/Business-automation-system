@@ -1,4 +1,4 @@
-﻿import dotenv from 'dotenv';
+import dotenv from 'dotenv';
 import path from 'path';
 
 dotenv.config({ path: path.resolve(__dirname, '../../.env') });
@@ -36,8 +36,8 @@ function loadEnv(): EnvConfig {
   return {
     SUPABASE_URL: ensure('SUPABASE_URL'),
     SUPABASE_SERVICE_ROLE_KEY: ensure('SUPABASE_SERVICE_ROLE_KEY'),
-    REDIS_URL: ensure('REDIS_URL'),
-    GEMINI_API_KEY: ensure('GEMINI_API_KEY'),
+    REDIS_URL: optional('REDIS_URL'),
+    GEMINI_API_KEY: optional('GEMINI_API_KEY'),
     GEMINI_API_KEY_2: optional('GEMINI_API_KEY_2'),
     TELEGRAM_BOT_TOKEN: ensure('TELEGRAM_BOT_TOKEN'),
     TELEGRAM_CHAT_ID: ensure('TELEGRAM_CHAT_ID'),
@@ -46,7 +46,7 @@ function loadEnv(): EnvConfig {
     // explicitly when alerts go to a group (a group id is negative and no
     // real user would ever match it).
     TELEGRAM_ADMIN_ID: optional('TELEGRAM_ADMIN_ID', process.env.TELEGRAM_CHAT_ID?.trim() || ''),
-    GROQ_API_KEY: ensure('GROQ_API_KEY'),
+    GROQ_API_KEY: optional('GROQ_API_KEY'),
     GROQ_API_KEY_2: optional('GROQ_API_KEY_2'),
     HF_TOKEN: optional('HF_TOKEN'),
     CLOUDFLARE_ACCOUNT_ID: optional('CLOUDFLARE_ACCOUNT_ID'),
