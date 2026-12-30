@@ -123,8 +123,12 @@ export async function scrapeMostaql(): Promise<MostaqlProject[]> {
 
     logFetchRows('mostaql.com', rawProjects.length, projects.length, rawProjects.map((r: any) => r.url).filter(Boolean));
 
-    // Enrich top projects with detail-page metadata (execution_time, client_hiring_rate)
-    const enrichLimit = Math.min(projects.length, agentConfig.scrapers.maxEnrichPages ?? 10);
+    // Enrich ALL projects with detail-page metadata. Budget/duration are
+    // NOT in the listing rows (30 Dec 2026: cards 2125/2126 said budget
+    // unconfirmed while listings stated $250/10d and $5,000/5d) — they
+    // only exist on the detail page, so every project needs enrichment
+    // or its card falsely claims the budget is unstated.
+    const enrichLimit = projects.length;
     for (let i = 0; i < enrichLimit; i++) {
       const p = projects[i];
       if (!p.url) continue;
@@ -134,17 +138,23 @@ export async function scrapeMostaql(): Promise<MostaqlProject[]> {
         enrichCacheStore(p.url);
         await humanDelay(1000, 2000);
         const enriched = await page.evaluate(() => {
-          const sidebarEl = document.querySelector('.project-card');
-          const timeEl = sidebarEl?.querySelector('[class*="duration"], [class*="execution"], [class*="time"]');
+          // Label-based extraction from the detail sidebar text:
+          // "الميزانية $250.00" / "مدة التنفيذ 10 أيام". Class selectors
+          // missed these entirely (budget was never extracted at all).
+          const text = (document.body?.innerText ?? '').replace(/\s+/g, ' ');
+          const budgetMatch = text.match(/الميزانية\s*[:\-]?\s*(\$?\s*[\d,]+(?:\.\d+)?(?:\s*[-–]\s*\$?\s*[\d,]+(?:\.\d+)?)?\s*(?:دولار|USD)?)/);
+          const durationMatch = text.match(/مدة التنفيذ\s*[:\-]?\s*([\d٠-٩]+\s*(?:يوم|أيام|ايام|أسبوع|اسبوع|أسابيع|شهر|أشهر|اشهر))/);
           const rateEl = document.querySelector('[class*="client"] [class*="rate"], [class*="client_rate"], [class*="rating"]');
           return {
-            execution_time: timeEl?.textContent?.trim() ?? '',
+            budget: budgetMatch ? budgetMatch[1].replace(/\s+/g, ' ').trim() : '',
+            execution_time: durationMatch ? durationMatch[1].trim() : '',
             client_hiring_rate: rateEl?.textContent?.trim() ?? '',
           };
         });
+        if (enriched.budget) p.budget = enriched.budget.startsWith('$') ? enriched.budget : `$${enriched.budget}`;
         p.execution_time = enriched.execution_time;
         p.client_hiring_rate = enriched.client_hiring_rate;
-        console.log(`  [mostaql] Enriched #${p.external_id}: exec=${enriched.execution_time} rate=${enriched.client_hiring_rate}`);
+        console.log(`  [mostaql] Enriched #${p.external_id}: budget=${p.budget} exec=${enriched.execution_time} rate=${enriched.client_hiring_rate}`);
       } catch (err: any) {
         console.error(`  [mostaql] Enrich failed for ${p.external_id}: ${err.message}`);
       }
